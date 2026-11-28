@@ -6,6 +6,7 @@
    Branch name for "next release" development: master
 3. Boilerplate
    `$ cp -r ~/.vim/{.gitignore,.github} .`
+   `$ git cu -m "Housekeeping: Add Git[Hub] boilerplate"`
    `$ rm tests/*.{out,msgout,msgresult,tap}`
    `$ git adduntracked; git commit -m "Initial implementation"`
 4. GitHub

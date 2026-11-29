@@ -1,0 +1,40 @@
+#!/bin/bash
+set -o pipefail
+
+printUsage()
+{
+    cat <<HELPTEXT
+Show the number of the last pull request for the current repository.
+HELPTEXT
+    echo
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-R|--repo OWNER/REPO] [-?|-h|--help]'
+}
+
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	shift; printUsage "$0"; exit 0;;
+	--no-color|--color=*)
+			shift;;
+	--color)	shift; shift;;
+	--repo|-R)	shift; export GH_REPO="${1:?}"; shift;;
+	--)		shift; break;;
+	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)		break;;
+    esac
+done
+if [ $# -ne 0 ]; then
+    printUsage "$0" >&2
+    exit 2
+fi
+
+apiCall()
+{
+    gh api "$@" --method GET \
+        --field state=all --field sort=created --field direction=desc --field per_page=1 \
+	--jq '.[0].number' \
+	'repos/{owner}/{repo}/pulls'
+}
+
+apiCall "$@" \
+    | outputOrError

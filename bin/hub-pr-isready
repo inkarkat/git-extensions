@@ -1,14 +1,11 @@
 #!/bin/bash
 set -o pipefail
 
-: ${HUB_PRISREADY_OWNER:='{owner}'}
-: ${HUB_PRISREADY_REPO:='{repo}'}
-
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-R|--repo [HOST/]OWNER/REPO] [#ID|<commit>] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-R|--repo OWNER/REPO] [#ID|<commit>] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -50,7 +47,7 @@ do
 	--no-color|--color=*)
 			shift;;
 	--color)	shift; shift;;
-	--repo|-R)	repoArgs+=("$1" "${2:?}"); shift; shift;;
+	--repo|-R)	repoArgs+=("$1" "${2:?}"); shift; export GH_REPO="$1"; shift;;
 	--)		shift; break;;
 	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
 	*)		break;;
@@ -65,8 +62,7 @@ esac
 apiCall()
 {
     local prId="${1:?}"; shift
-    [ ${#repoArgs[@]} -gt 0 ] || repoArgs=('--repo' "${HUB_PRISREADY_OWNER:?}/${HUB_PRISREADY_REPO:?}")
-    gh api "$@" --jq '.state + " " + (.draft | tostring)' "repos/${repoArgs[1]}/pulls/${prId:?}"
+    gh api "$@" --jq '.state + " " + (.draft | tostring)' "repos/{owner}/{repo}/pulls/${prId:?}"
 }
 
 typeset -a commitIds=()

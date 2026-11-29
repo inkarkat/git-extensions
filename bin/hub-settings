@@ -1,8 +1,5 @@
 #!/bin/bash
 
-: ${HUB_SETTINGS_OWNER:='{owner}'}
-: ${HUB_SETTINGS_REPO:='{repo}'}
-
 LONGUSAGE=
 printLongUsage()
 {
@@ -12,37 +9,37 @@ printLongUsage()
 List all cached GitHub settings for the current repository [in REMOTE].
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE] list [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE|-R|--repo OWNER/REPO] list [-?|-h|--help]'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
 Get cached / obtain and cache GitHub SETTING-NAME for the current repository [in REMOTE].
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE] get SETTING-NAME'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE|-R|--repo OWNER/REPO] get SETTING-NAME'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
 Obtain (and cache) GitHub SETTING-NAME for the current repository [in REMOTE].
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE] obtain SETTING-NAME'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE|-R|--repo OWNER/REPO] obtain SETTING-NAME'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
 Set (and cache) GitHub SETTING-NAME to the current repository [in REMOTE].
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE] set SETTING-NAME VALUE'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE|-R|--repo OWNER/REPO] set SETTING-NAME VALUE'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
 Update all cached GitHub settings / SETTING-NAME for the current repository [in REMOTE].
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE] update-all|update SETTING-NAME'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE|-R|--repo OWNER/REPO] update-all|update SETTING-NAME'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
 Clear cached GitHub settings / SETTING-NAME for the current repository [in REMOTE].
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE] invalidate-all|invalidate SETTING-NAME'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE|-R|--repo OWNER/REPO] invalidate-all|invalidate SETTING-NAME'
 }
 printShortUsage()
 {
@@ -56,6 +53,8 @@ printUsage()
     printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
 }
 
+owner='{owner}'
+repo='{repo}'
 remote=
 typeset -a remoteRepositoryArg=()
 action=usageError
@@ -71,8 +70,13 @@ do
 			remoteUrl=$(git-remote-url "$remote") \
 			    && remoteRepositoryArg=("$(hub-userrepo "$remoteUrl")") \
 			    || exit $?
-			HUB_SETTINGS_OWNER="${remoteRepositoryArg[0]%%/*}"
-			HUB_SETTINGS_REPO="${remoteRepositoryArg[0]#*/}"
+			owner="${remoteRepositoryArg[0]%%/*}"
+			repo="${remoteRepositoryArg[0]#*/}"
+			;;
+	--repo|-R)	shift
+			owner="${1%%/*}"
+			repo="${1#*/}"
+			shift
 			;;
 	list)		shift; action=listSettings; break;;
 	get)		shift; action=getSetting; break;;
@@ -103,7 +107,7 @@ database()
 
 apiCall()
 {
-    gh api "$@" "repos/${HUB_SETTINGS_OWNER}/${HUB_SETTINGS_REPO}"
+    gh api "$@" "repos/${owner}/${repo}"
 }
 
 toUnderScoreNotation()

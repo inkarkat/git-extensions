@@ -3,8 +3,6 @@ set -o pipefail
 # Source: https://stackoverflow.com/a/55302221/813602
 # Source: https://stackoverflow.com/a/54334467/813602
 
-: ${HUB_PRAPPROVAL_OWNER:='{owner}'}
-: ${HUB_PRAPPROVAL_REPO:='{repo}'}
 : ${HUB_PRAPPROVAL_COLOR_AUTHOR='[1;35m'}
 : ${HUB_PRAPPROVAL_COLOR_APPROVED='[37;42m'}
 : ${HUB_PRAPPROVAL_COLOR_COMMENTED='[37;44m'}
@@ -15,7 +13,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-R|--repo [HOST/]OWNER/REPO] [#ID|<commit> [...]] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-R|--repo OWNER/REPO] [#ID|<commit> [...]] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -70,7 +68,7 @@ do
 			esac
 			shift; shift
 			;;
-	--repo|-R)	repoArgs=("$1" "${2:?}"); shift; shift;;
+	--repo|-R)	repoArgs+=("$1" "${2:?}"); shift; export GH_REPO="$1"; shift;;
 	--)		shift; break;;
 	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
 	*)		break;;
@@ -81,8 +79,7 @@ done
 apiCall()
 {
     local prId="${1:?}"; shift
-    [ ${#repoArgs[@]} -gt 0 ] || repoArgs=('--repo' "${HUB_PRAPPROVAL_OWNER:?}/${HUB_PRAPPROVAL_REPO:?}")
-    gh api "$@" "repos/${repoArgs[1]}/pulls/${prId:?}/reviews"
+    gh api "$@" "repos/{owner}/{repo}/pulls/${prId:?}/reviews"
 }
 
 renderApproval()

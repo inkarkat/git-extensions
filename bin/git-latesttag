@@ -8,7 +8,7 @@ Show the most recent tag (only one if a commit has multiple tags) [starting from
 <commit>].
 HELPTEXT
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--annotated-only] [[-m|--match <pattern> [-m ...]] [-e|--exclude <pattern> [-e ...]] [--version-tags-only|--no-version-tags] [--] [<commit>] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--annotated-only] [-m|--match <pattern> [-m ...]] [-e|--exclude <pattern> [-e ...]] [--version-tags-only|--no-version-tags] [--] [<commit>] [-?|-h|--help]'
 }
 
 typeset -a describeAnnotatedOnlyArgs=(--tags)
@@ -24,9 +24,10 @@ do
 	--annotated-only)
 			shift; describeAnnotatedOnlyArgs=(); tagType='annotated';;
 
-	--exclude|-e|--match|-m)
-			tagFilterArgs+=("$1" "${2:?}"); shift; shift;;
-	--exclude=*|-e*|--match=*|-m*|--version-tags-only|--no-version-tags)
+	--match|-m)	shift; tagFilterArgs+=("${1:?}"); shift;;
+	--match=*|-m=*)	tagFilterArgs+=("${1#*=}"); shift;;
+	--exclude|-e)	tagFilterArgs+=("$1" "${2:?}"); shift; shift;;
+	--exclude=*|-e*|--version-tags-only|--no-version-tags)
 			tagFilterArgs+=("$1"); shift;;
 
 	--)		shift; break;;

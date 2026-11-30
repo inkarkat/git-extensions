@@ -3,19 +3,48 @@
 readonly UPTODATE_INCLUDED_TAGS_CONFIG_KEY='uptodate.includedTags'
 readonly CORRECT_INCLUDED_TAGS_CONFIG_KEY='correct.includedTags'
 
+printShortUsage()
+{
+    # Note: short followed by long option; if the user knows the short one, she can
+    # skim the long one.
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--include-location] <pattern> [...] [-?|-h|--help]'
+}
 printUsage()
 {
-    cat <<HELPTEXT
+    # This is the short help when launched with no or incorrect arguments.
+    # It is printed to stderr to avoid accidental processing.
+    printShortUsage "$1" >&2
+    printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
+}
+printLongUsage()
+{
+    # This is the long "man page" when launched with the help argument.
+    # It is printed to stdout to allow paging with 'more'.
+    cat <<HELPDESCRIPTION
 Set the pattern(s) (actually extended globs) that tagged versions adhere to for
 the current repository.
-HELPTEXT
+HELPDESCRIPTION
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '<pattern> [...] [-?|-h|--help]'
+    printShortUsage "$1"
+    echo
+    cat <<HELPTEXT
+    --include-location	Append the working copy's directory to the message to
+			identify the repository.
+HELPTEXT
 }
 
-case "$1" in
-    --help|-h|-\?)	shift; printUsage "$0"; exit 0;;
-esac
+typeset -a verboselocalconfigArgs=()
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
+	--include-location)
+			verboselocalconfigArgs+=("$1"); shift;;
+	--)		shift; break;;
+	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)		break;;
+    esac
+done
 if [ $# -lt 1 ]; then
     printUsage "$0" >&2
     exit 2
@@ -28,7 +57,7 @@ addVersionTagPatternsToConfig()
 
     local tagPattern; for tagPattern
     do
-	git-verboselocalconfig set --description "Configuring $tagPattern as a $what" --include-location --append "$configKey" "$tagPattern"
+	git-verboselocalconfig set --description "Configuring $tagPattern as a $what" "${verboselocalconfigArgs[@]}" --append "$configKey" "$tagPattern"
     done
 }
 

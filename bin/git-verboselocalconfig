@@ -21,6 +21,24 @@ printLongUsage()
     # It is printed to stdout to allow paging with 'more'.
     cat <<HELPDESCRIPTION
 Set per-repo Git configuration and print a message if it actually changed.
+
+Unlike "git config", does not add duplicate values for multi-valued keys:
+    $ git config set --local --append test.name foo
+    $ git config set --local --append test.name bar
+    $ git config set --local --append test.name foo
+    $ git config get --local --all test.name
+    foo
+    bar
+    foo
+    $ git config unset --local --all --value foo test.name
+    $ git config get --local --all test.name
+    bar
+
+    $ git verboselocalconfig set --append test.name foo
+    Adding foo to test.name
+    $ git verboselocalconfig set --append test.name foo
+    $ git verboselocalconfig unset --all --value foo test.name
+    Removing foo from test.name
 HELPDESCRIPTION
     echo
     printShortUsage "$1"

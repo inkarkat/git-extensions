@@ -96,17 +96,17 @@ Supports the following special commands and options:
 			    staggered for date ranges in
 			    $GIT_DOEXTENSIONS_WHAT [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
-     prs-reviewduration* [PRREVIEWDURATION-OPTIONS ...]
+    prs-reviewduration* [PRREVIEWDURATION-OPTIONS ...]
 			    Print durations from the opening / request of a pull
 			    request review to the actual review / comments on
 			    the PR in ${GIT_DOEXTENSIONS_WHAT}.
 			    * stands for any filter (mine, team, ...)
-     prs-reviewdurationbyeach [PRREVIEWDURATION-OPTIONS ...]
+    prs-reviewdurationbyeach [PRREVIEWDURATION-OPTIONS ...]
 			    Print durations from the opening / request of a pull
 			    request review to the actual review / comments on
 			    the PR for each reviewer separately in
 			    ${GIT_DOEXTENSIONS_WHAT}.
-     prs-reviewduration*over* [PRREVIEWDURATION-OPTIONS ...]
+    prs-reviewduration*over* [PRREVIEWDURATION-OPTIONS ...]
 			    Print durations from the opening / request of a pull
 			    request review to the actual review / comments on
 			    the PR staggered for date ranges in

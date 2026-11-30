@@ -13,9 +13,11 @@ Show the most recent tag (only one if a commit has multiple tags) [starting from
 <commit>].
 HELPTEXT
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" "$generalArgs [--] [<commit>] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$generalArgs [--] [[-r|--revision] <commit>] [-?|-h|--help]"
 }
 
+hasRef=
+ref=
 typeset -a describeAnnotatedOnlyArgs=(--tags)
 tagType='all'
 typeset -a tagFilterArgs=()
@@ -51,16 +53,21 @@ do
 	--exclude|-e)	tagFilterArgs+=("$1" "${2:?}"); shift; shift; parameter;;
 	--exclude=*|-e*|--version-tags-only|--no-version-tags)
 			tagFilterArgs+=("$1"); shift; option;;
+	--revision|-r)	shift; ref="${1:?}"; shift; hasRef=t; parameter;;
 
 	--)		endOfOptionsAndParameters; break;;
 	-*)		noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
 	*)		endOfOptionsAndParameters; break;;
     esac
 done
-hasRef=
 case $# in
-    0)	ref='HEAD';;
-    1)	ref="${1:-HEAD}"; shift; hasRef=t;;
+    0)	: ${ref:=HEAD};;
+    1)	if [ -n "$ref" ]; then
+	    printUsage "$0" >&2
+	    exit 2
+	fi
+	ref="${1:-HEAD}"; shift; hasRef=t
+	;;
     *)	printUsage "$0" >&2
 	exit 2
 	;;

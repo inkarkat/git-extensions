@@ -1,6 +1,11 @@
 #!/bin/bash
 shopt -qs extglob
 
+readonly generalArgs='[--annotated-only] [-m|--match <pattern> [-m ...]] [-e|--exclude <pattern> [-e ...]] [--version-tags-only|--no-version-tags]'
+getShortUsage()
+{
+    printf %s "$generalArgs"
+}
 printUsage()
 {
     cat <<HELPTEXT
@@ -8,7 +13,7 @@ Show the most recent tag (only one if a commit has multiple tags) [starting from
 <commit>].
 HELPTEXT
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--annotated-only] [-m|--match <pattern> [-m ...]] [-e|--exclude <pattern> [-e ...]] [--version-tags-only|--no-version-tags] [--] [<commit>] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$generalArgs [--] [<commit>] [-?|-h|--help]"
 }
 
 typeset -a describeAnnotatedOnlyArgs=(--tags)
@@ -18,6 +23,9 @@ while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	shift; printUsage "$0"; exit 0;;
+	--get-short-usage)
+			shift; getShortUsage "$@"; exit $?;;
+
 	--no-color|--color=*)
 			shift;;
 	--color)	shift; shift;;

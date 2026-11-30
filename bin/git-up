@@ -106,14 +106,16 @@ else
 	    # The delta needs to be done on the remote branch, as there'll be no
 	    # update of local branches / HEAD.
 	    logDeltaArgs+=(--branch "$remoteBranch")
-	elif localBranch="$(git-lastbranch-command echo 2>/dev/null)" && remoteBranch="$(git-remotebr "${remote:?}" "$localBranch" 2>/dev/null)"; then
+	elif localBranch="$(git-lastbranch-command echo 2>/dev/null)" \
+	    && remoteBranch="$(git-remotebr "${remote:?}" "$localBranch" 2>/dev/null)"
+	then
 	    # Though there's no branch checked out that has a corresponding
 	    # remote branch, we've found a local branch in the reflog and that
 	    # one has a remote branch. Typically, the working copy has checked
 	    # out a tag, and that branch is the last one checked out before
 	    # switching to tags.
 	    logDeltaArgs+=(--branch "$remoteBranch")
-	else
+	elif ! git-isdetached; then
 	    contains --none "${logDeltaArgs[@]}" || echo >&2 "Warning: Could not determine corresponding ${remote:-REMOTE} branch, no logging possible."
 	    logDeltaArgs+=(--none)
 	fi

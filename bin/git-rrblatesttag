@@ -6,7 +6,7 @@ printUsage()
 Rebase to the latest tag in ${remote:-REMOTE}.
 HELPTEXT
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" "${remote:-REMOTE} [REBASE-ARGS ...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "${remote:-REMOTE} $(git-latesttag --get-short-usage 2>/dev/null) [REBASE-ARGS ...] [-?|-h|--help]"
 }
 
 case "$1" in
@@ -14,9 +14,25 @@ case "$1" in
 esac
 
 remote="${1:?}"; shift
-case "$1" in
-    --help|-h|-\?)	shift; printUsage "$0"; exit 0;;
-esac
+typeset -a rebaseArgs=()
+typeset -a latestTagArgs=()
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	shift; printUsage "$0"; exit 0;;
+	--)		rebaseArgs+=("$1"); shift; break;;
+	-*)		if argCount=$(git-latesttag --understands "$@"); then
+			    latestTagArgs+=("${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			fi
+			;;
+	*)		rebaseArgs+=("$1"); shift;;
+    esac
+done
 
-tagName="$(git-latesttag "$remote")" || exit $?
-exec git-wrapper rebase "$@" "$tagName"
+tagName="$(git-latesttag "${latestTagArgs[@]}" "$remote")" || exit $?
+exec git-wrapper rebase "${checkoutArgs[@]}" "$@" "$tagName"

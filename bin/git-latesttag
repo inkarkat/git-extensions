@@ -1,6 +1,11 @@
 #!/bin/bash
 shopt -qs extglob
 
+readonly generalArgs='[--annotated-only] [-m|--match <pattern> [-m ...]] [-e|--exclude <pattern> [-e ...]] [--version-tags-only|--no-version-tags]'
+getShortUsage()
+{
+    printf %s "$generalArgs"
+}
 printUsage()
 {
     cat <<HELPTEXT
@@ -8,36 +13,61 @@ Show the most recent tag (only one if a commit has multiple tags) [starting from
 <commit>].
 HELPTEXT
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--annotated-only] [[-m|--match <pattern> [-m ...]] [-e|--exclude <pattern> [-e ...]] [--version-tags-only|--no-version-tags] [--] [<commit>] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$generalArgs [--] [[-r|--revision] <commit>] [-?|-h|--help]"
 }
 
+hasRef=
+ref=
 typeset -a describeAnnotatedOnlyArgs=(--tags)
 tagType='all'
 typeset -a tagFilterArgs=()
+option() { :; }
+parameter() { :; }
+parameterToSep() { :; }
+argCount() { :; }
+endOfOptionsAndParameters() { :; }
+noUnderstand() { :; }
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	shift; printUsage "$0"; exit 0;;
+	--get-short-usage)
+			shift; getShortUsage "$@"; exit $?;;
+	--understands)	shift
+			option() { printf 1; exit 0; }
+			parameter() { printf 2; exit 0; }
+			parameterToSep() { argCount "$@"; }
+			argCount() { local argCount="${1:?}"; printf $argCount; exit 0; }
+			endOfOptionsAndParameters() { exit 99; }
+			noUnderstand() { exit 1; }
+			;;
+
 	--no-color|--color=*)
-			shift;;
-	--color)	shift; shift;;
+			shift; option;;
+	--color)	shift; shift; parameter;;
 	--annotated-only)
-			shift; describeAnnotatedOnlyArgs=(); tagType='annotated';;
+			shift; describeAnnotatedOnlyArgs=(); tagType='annotated'; option;;
 
-	--exclude|-e|--match|-m)
-			tagFilterArgs+=("$1" "${2:?}"); shift; shift;;
-	--exclude=*|-e*|--match=*|-m*|--version-tags-only|--no-version-tags)
-			tagFilterArgs+=("$1"); shift;;
+	--match|-m)	shift; tagFilterArgs+=("${1:?}"); shift; parameter;;
+	--match=*|-m=*)	tagFilterArgs+=("${1#*=}"); shift; option;;
+	--exclude|-e)	tagFilterArgs+=("$1" "${2:?}"); shift; shift; parameter;;
+	--exclude=*|-e*|--version-tags-only|--no-version-tags)
+			tagFilterArgs+=("$1"); shift; option;;
+	--revision|-r)	shift; ref="${1:?}"; shift; hasRef=t; parameter;;
 
-	--)		shift; break;;
-	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
-	*)		break;;
+	--)		endOfOptionsAndParameters; break;;
+	-*)		noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)		endOfOptionsAndParameters; break;;
     esac
 done
-hasRef=
 case $# in
-    0)	ref='HEAD';;
-    1)	ref="${1:-HEAD}"; shift; hasRef=t;;
+    0)	: ${ref:=HEAD};;
+    1)	if [ -n "$ref" ]; then
+	    printUsage "$0" >&2
+	    exit 2
+	fi
+	ref="${1:-HEAD}"; shift; hasRef=t
+	;;
     *)	printUsage "$0" >&2
 	exit 2
 	;;
@@ -50,6 +80,11 @@ if [ "${#tagFilterArgs[@]}" -gt 0 ]; then
     # isn't available and because we support extended globs (through external
     # globbing) whereas "git describe" only has simple glob(7) patterns.
     readarray -t candidateTags < <(git-tagtype "$tagType" "${tagFilterArgs[@]}")
+
+    # Abort when there are no candidates; otherwise the search would target all tags
+    # and return the most recent one.
+    [ ${#candidateTags[@]} -gt 0 ] || exit 1
+
     describeFilterArgs+=("${candidateTags[@]/#/--match=}")
 fi
 

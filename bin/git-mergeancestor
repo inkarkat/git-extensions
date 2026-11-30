@@ -111,4 +111,8 @@ mergeMessageArgs=("${mergeMessageArgs[@]/#--file/-F}")
 mergeMessageArgs=("${mergeMessageArgs[@]/#--message/-m}")
 
 mergeCommit="$(git commit-tree "${mergeMessageArgs[@]}" 'HEAD^{tree}' -p "${commit:?}" -p HEAD)" || exit $?
-exec git merge --ff-only "$mergeCommit"
+git merge --ff-only "$mergeCommit" || exit $?
+
+[ ! -t 1 ] \
+    || git-commitInfo \
+    || exit 0  # Don't fail when there's a problem with the additional information; the merge commit is all that counts.

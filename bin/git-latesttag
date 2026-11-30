@@ -1,6 +1,11 @@
 #!/bin/bash
 shopt -qs extglob
 
+readonly generalArgs='[--annotated-only] [-m|--match <pattern> [-m ...]] [-e|--exclude <pattern> [-e ...]] [--version-tags-only|--no-version-tags]'
+getShortUsage()
+{
+    printf %s "$generalArgs"
+}
 printUsage()
 {
     cat <<HELPTEXT
@@ -8,31 +13,48 @@ Show the most recent tag (only one if a commit has multiple tags) [starting from
 <commit>].
 HELPTEXT
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--annotated-only] [-m|--match <pattern> [-m ...]] [-e|--exclude <pattern> [-e ...]] [--version-tags-only|--no-version-tags] [--] [<commit>] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$generalArgs [--] [<commit>] [-?|-h|--help]"
 }
 
 typeset -a describeAnnotatedOnlyArgs=(--tags)
 tagType='all'
 typeset -a tagFilterArgs=()
+option() { :; }
+parameter() { :; }
+parameterToSep() { :; }
+argCount() { :; }
+endOfOptionsAndParameters() { :; }
+noUnderstand() { :; }
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	shift; printUsage "$0"; exit 0;;
+	--get-short-usage)
+			shift; getShortUsage "$@"; exit $?;;
+	--understands)	shift
+			option() { printf 1; exit 0; }
+			parameter() { printf 2; exit 0; }
+			parameterToSep() { argCount "$@"; }
+			argCount() { local argCount="${1:?}"; printf $argCount; exit 0; }
+			endOfOptionsAndParameters() { exit 99; }
+			noUnderstand() { exit 1; }
+			;;
+
 	--no-color|--color=*)
-			shift;;
-	--color)	shift; shift;;
+			shift; option;;
+	--color)	shift; shift; parameter;;
 	--annotated-only)
-			shift; describeAnnotatedOnlyArgs=(); tagType='annotated';;
+			shift; describeAnnotatedOnlyArgs=(); tagType='annotated'; option;;
 
-	--match|-m)	shift; tagFilterArgs+=("${1:?}"); shift;;
-	--match=*|-m=*)	tagFilterArgs+=("${1#*=}"); shift;;
-	--exclude|-e)	tagFilterArgs+=("$1" "${2:?}"); shift; shift;;
+	--match|-m)	shift; tagFilterArgs+=("${1:?}"); shift; parameter;;
+	--match=*|-m=*)	tagFilterArgs+=("${1#*=}"); shift; option;;
+	--exclude|-e)	tagFilterArgs+=("$1" "${2:?}"); shift; shift; parameter;;
 	--exclude=*|-e*|--version-tags-only|--no-version-tags)
-			tagFilterArgs+=("$1"); shift;;
+			tagFilterArgs+=("$1"); shift; option;;
 
-	--)		shift; break;;
-	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
-	*)		break;;
+	--)		endOfOptionsAndParameters; break;;
+	-*)		noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)		endOfOptionsAndParameters; break;;
     esac
 done
 hasRef=

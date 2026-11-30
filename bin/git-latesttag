@@ -80,6 +80,11 @@ if [ "${#tagFilterArgs[@]}" -gt 0 ]; then
     # isn't available and because we support extended globs (through external
     # globbing) whereas "git describe" only has simple glob(7) patterns.
     readarray -t candidateTags < <(git-tagtype "$tagType" "${tagFilterArgs[@]}")
+
+    # Abort when there are no candidates; otherwise the search would target all tags
+    # and return the most recent one.
+    [ ${#candidateTags[@]} -gt 0 ] || exit 1
+
     describeFilterArgs+=("${candidateTags[@]/#/--match=}")
 fi
 

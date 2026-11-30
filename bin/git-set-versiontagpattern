@@ -1,0 +1,39 @@
+#!/bin/bash
+
+readonly UPTODATE_INCLUDED_TAGS_CONFIG_KEY='uptodate.includedTags'
+readonly CORRECT_INCLUDED_TAGS_CONFIG_KEY='correct.includedTags'
+
+printUsage()
+{
+    cat <<HELPTEXT
+Set the pattern(s) (actually extended globs) that tagged versions adhere to for
+the current repository.
+HELPTEXT
+    echo
+    printf 'Usage: %q %s\n' "$(basename "$1")" '<pattern> [...] [-?|-h|--help]'
+}
+
+case "$1" in
+    --help|-h|-\?)	shift; printUsage "$0"; exit 0;;
+esac
+if [ $# -lt 1 ]; then
+    printUsage "$0" >&2
+    exit 2
+fi
+
+addVersionTagPatternsToConfig()
+{
+    local configKey="${1:?}"; shift
+    local what="${1:?}"; shift
+
+    local tagPattern; for tagPattern
+    do
+	git-verboselocalconfig set --description "Configuring $tagPattern as a $what" --include-location --append "$configKey" "$tagPattern"
+    done
+}
+
+addVersionTagPatternsToConfig "$UPTODATE_INCLUDED_TAGS_CONFIG_KEY" 'version tag pattern to update to' "$@"
+status=$?
+addVersionTagPatternsToConfig "$CORRECT_INCLUDED_TAGS_CONFIG_KEY" 'version tag pattern to reference in corrections' "$@"
+status=$(status99Reduction "$status" $?)
+exit $status

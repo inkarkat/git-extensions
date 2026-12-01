@@ -12,7 +12,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s%s %s\n' "$(basename "$1")" '[--no-pager] [--no-header|--branch-name]' "${hasProgressNotification:+ [--progress SINK]}" "[-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS] [--skip-files] [-s|--skip-foreign|--foreign-command \"COMMANDLINE\" [...]] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_WCDOCORE_EXEC_END} [--predicate-exec ...] | --repeat] [-c|--command \"COMMANDLINE\" [-c ...] | --exec SIMPLECOMMAND [...] ${GIT_WCDOCORE_EXEC_END} [--exec ...]] [--] WORKING-COPY [...] [-- SIMPLECOMMAND ...] [-?|-h|--help]"
+    printf 'Usage: %q %s%s %s\n' "$(basename "$1")" '[--no-pager] [--no-header|--only-successful-dirs|--only-successful-headers|--only-failing-dirs|--only-failing-headers] [--branch-name]' "${hasProgressNotification:+ [--progress SINK]}" "[-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS] [--skip-files] [-s|--skip-foreign|--foreign-command \"COMMANDLINE\" [...]] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_WCDOCORE_EXEC_END} [--predicate-exec ...] | --repeat] [-c|--command \"COMMANDLINE\" [-c ...] | --exec SIMPLECOMMAND [...] ${GIT_WCDOCORE_EXEC_END} [--exec ...]] [--] WORKING-COPY [...] [-- SIMPLECOMMAND ...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -38,6 +38,21 @@ Puts a header line (unless --no-header) that contains the WORKING-COPY name
 			view if there's too much output).
     --no-header		Do not output the header line before command output (and
 			no separating empty line after it).
+    --only-successful-dirs
+			Suppress any output from COMMANDLINE and only output the
+			WORKING-COPY dirspec for successful executions of
+			COMMANDLINE.
+    --only-successful-headers
+			Suppress any output from COMMANDLINE and only output the
+			WORKING-COPY name for successful executions of
+			COMMANDLINE.
+    --only-failing-dirs
+			Suppress any output from COMMANDLINE and only output the
+			WORKING-COPY dirspec for failed executions of
+			COMMANDLINE.
+    --only-failing-headers
+			Suppress any output from COMMANDLINE and only output the
+			WORKING-COPY name for failed executions of COMMANDLINE.
     --branch-name	Include the current Git branch in the header and
 			progress report.${hasProgressNotification:+
     --progress SINK	Report the current WORKING-COPY name (and possbily
@@ -126,6 +141,8 @@ predicateComparison=-eq
 predicateCommands=
 commands=
 isHeader=; type -t withHeader >/dev/null && isHeader=t
+compareOp=
+compareVar=
 isBranchName=
 progressSink=
 isInteractive=
@@ -181,6 +198,12 @@ do
 				;;
 	--no-pager)		shift; pager=();;
 	--no-header)		shift; isHeader=;;
+	--only-successful-dirs)
+				shift; isHeader=; compareOp=-eq; compareVar=dirspec;;
+	--only-successful-headers)
+				shift; isHeader=; compareOp=-eq; compareVar=header;;
+	--only-failing-dirs)	shift; isHeader=; compareOp=-ne; compareVar=dirspec;;
+	--only-failing-headers)	shift; isHeader=; compareOp=-ne; compareVar=header;;
 	--branch-name)		shift; isBranchName=t;;
 	--progress)		shift; progressSink="$1"; shift;;
 	--interactive|-i)	shift; isInteractive=t; pager=(); isHeader=; progressSink='addendum';;
@@ -306,6 +329,26 @@ else
     reportProgress() { :; }
 fi
 
+execute()
+{
+    local header="${1:?}"; shift
+    local commands="${1:?}"; shift
+
+    reportProgress "$header"
+    [ ! "$isInteractive" ] || header "${colorArg[@]}" --id "$GIT_WCDO_HEADER_ID" -- "$header"
+
+    (eval "${isHeader:+{}${compareOp:+{}" "$commands" "${isHeader:+; \} $errorRedir | withHeader "${colorArg[@]}" --id '$GIT_WCDO_HEADER_ID' -- '$header'}${compareOp:+; \} >/dev/null}")
+    local newStatus=$?
+
+    if [ -n "$compareOp" ]; then
+	[ $newStatus $compareOp 0 ] \
+	    && printf '%s\n' "${!compareVar}"
+    fi
+
+    abortIfDesired $newStatus
+    return $newStatus
+}
+
 abortIfDesired()
 {
     local status="${1:?}"; shift
@@ -328,19 +371,13 @@ wcdo()
 	fi
 	if ! ROOT=$(git root 2>/dev/null); then
 	    if [ -n "$foreignCommands" ]; then
-		if [ "$isHeader" ] || [ -n "$progressSink" ]; then
+		if [ "$isHeader" ] || [ -n "$compareOp" ] || [ -n "$progressSink" ]; then
 		    header="${dirspec##*/}"
 		    [ "$isBranchName" ] && header="${header%.*} outside Git"
 		fi
 
-		reportProgress "$header"
-		[ ! "$isInteractive" ] || header "${colorArg[@]}" --id "$GIT_WCDO_HEADER_ID" -- "$header"
-
-		(eval "${isHeader:+{}" "$foreignCommands" "${isHeader:+; \} $errorRedir | withHeader "${colorArg[@]}" --id '$GIT_WCDO_HEADER_ID' -- '$header'}")
+		execute "$header" "$foreignCommands"
 		local newStatus=$?
-
-		abortIfDesired $newStatus
-
 		if [ "$isStatus99Noop" ]; then
 		    status=$(status99Reduction "$status" $newStatus)
 		else
@@ -362,19 +399,13 @@ wcdo()
 	    [ $? $predicateComparison 0 ] || continue
 	fi
 
-	if [ "$isHeader" ] || [ -n "$progressSink" ]; then
+	if [ "$isHeader" ] || [ -n "$compareOp" ] || [ -n "$progressSink" ]; then
 	    header="${dirspec##*/}"
 	    [ "$isBranchName" ] && header="${header%.*} on $(git-brname 2>/dev/null || echo 'unknown branch')"
 	fi
 
-	reportProgress "$header"
-	[ ! "$isInteractive" ] || header "${colorArg[@]}" --id "$GIT_WCDO_HEADER_ID" -- "$header"
-
-	(eval "${isHeader:+{}" "$commands" "${isHeader:+; \} $errorRedir | withHeader "${colorArg[@]}" --id '$GIT_WCDO_HEADER_ID' -- '$header'}")
+	execute "$header" "$commands"
 	local newStatus=$?
-
-	abortIfDesired $newStatus
-
 	[ $newStatus -eq 0 ] && isSuccess=t
 	if [ "$isStatus99Noop" ]; then
 	    status=$(status99Reduction "$status" $newStatus)

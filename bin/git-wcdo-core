@@ -306,6 +306,19 @@ else
     reportProgress() { :; }
 fi
 
+execute()
+{
+    local commands="${1:?}"; shift
+    reportProgress "$header"
+    [ ! "$isInteractive" ] || header "${colorArg[@]}" --id "$GIT_WCDO_HEADER_ID" -- "$header"
+
+    (eval "${isHeader:+{}" "$commands" "${isHeader:+; \} $errorRedir | withHeader "${colorArg[@]}" --id '$GIT_WCDO_HEADER_ID' -- '$header'}")
+    local newStatus=$?
+
+    abortIfDesired $newStatus
+    return $newStatus
+}
+
 abortIfDesired()
 {
     local status="${1:?}"; shift
@@ -333,14 +346,8 @@ wcdo()
 		    [ "$isBranchName" ] && header="${header%.*} outside Git"
 		fi
 
-		reportProgress "$header"
-		[ ! "$isInteractive" ] || header "${colorArg[@]}" --id "$GIT_WCDO_HEADER_ID" -- "$header"
-
-		(eval "${isHeader:+{}" "$foreignCommands" "${isHeader:+; \} $errorRedir | withHeader "${colorArg[@]}" --id '$GIT_WCDO_HEADER_ID' -- '$header'}")
+		execute "$foreignCommands"
 		local newStatus=$?
-
-		abortIfDesired $newStatus
-
 		if [ "$isStatus99Noop" ]; then
 		    status=$(status99Reduction "$status" $newStatus)
 		else
@@ -367,14 +374,8 @@ wcdo()
 	    [ "$isBranchName" ] && header="${header%.*} on $(git-brname 2>/dev/null || echo 'unknown branch')"
 	fi
 
-	reportProgress "$header"
-	[ ! "$isInteractive" ] || header "${colorArg[@]}" --id "$GIT_WCDO_HEADER_ID" -- "$header"
-
-	(eval "${isHeader:+{}" "$commands" "${isHeader:+; \} $errorRedir | withHeader "${colorArg[@]}" --id '$GIT_WCDO_HEADER_ID' -- '$header'}")
+	execute "$commands"
 	local newStatus=$?
-
-	abortIfDesired $newStatus
-
 	[ $newStatus -eq 0 ] && isSuccess=t
 	if [ "$isStatus99Noop" ]; then
 	    status=$(status99Reduction "$status" $newStatus)

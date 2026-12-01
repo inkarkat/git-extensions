@@ -319,7 +319,7 @@ parseCommand()
 			    wcdoCommandArgs+=("$1" "$2"); shift; shift;;
 	    -+([qs]))
 			    wcdoArgs+=("$1"); shift;;
-	    --@(no-pager|no-header|only-successful-headers|only-failing-headers|branch-name|interactive|separate-errors|no-git-color|no-color|color=*|abort-on-failure|single-success|status-99-is-noop|skip-files|skip-foreign|repeat))
+	    --@(no-pager|no-header|only-@(successful|failing)-@(dirs|headers)|branch-name|interactive|separate-errors|no-git-color|no-color|color=*|abort-on-failure|single-success|status-99-is-noop|skip-files|skip-foreign|repeat))
 			    wcdoArgs+=("$1"); shift;;
 	    -[PX])
 			    wcdoArgs+=("$1" "$2"); shift; shift;;

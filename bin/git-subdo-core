@@ -14,9 +14,9 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: [GIT_SUBDO_EXIT_STATUS_NO_SUBMODULES=99] %q %s%s %s\n' "$(basename "$1")" '[--recursive] [--no-pager] [--no-header|--only-successful-headers|--only-failing-headers]' "${hasProgressNotification:+ [--progress SINK]}" "[-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS] [<revision-range>] [--since <date>] [--after <date>] [--for -|--for SUBMODULE [...] ${GIT_SUBDO_SUBMODULE_END}] [-j|--include-superproject|-J|--include-superproject-last] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_SUBDOCORE_EXEC_END}] [-c|--command \"COMMANDLINE\" [-c ...]] [[--] SIMPLECOMMAND [...]] [-?|-h|--help]"
+    printf 'Usage: [GIT_SUBDO_EXIT_STATUS_NO_SUBMODULES=99] %q %s%s %s\n' "$(basename "$1")" '[--recursive] [--no-pager] [--no-header|--only-successful-dirs|--only-successful-headers|--only-failing-dirs|--only-failing-headers]' "${hasProgressNotification:+ [--progress SINK]}" "[-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS] [<revision-range>] [--since <date>] [--after <date>] [--for -|--for SUBMODULE [...] ${GIT_SUBDO_SUBMODULE_END}] [-j|--include-superproject|-J|--include-superproject-last] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_SUBDOCORE_EXEC_END}] [-c|--command \"COMMANDLINE\" [-c ...]] [[--] SIMPLECOMMAND [...]] [-?|-h|--help]"
     echo
-    printf 'Usage: [GIT_SUBDO_EXIT_STATUS_NO_SUBMODULES=99] %q %s%s %s\n' "$(basename "$1")" '--repeat [--no-pager] [--no-header|--only-successful-headers|--only-failing-headers]' "${hasProgressNotification:+ [--progress SINK]}" '[-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS] [-j|--include-superproject|-J|--include-superproject-last] [-c|--command "COMMANDLINE" [-c ...]] [[--] SIMPLECOMMAND [...]]'
+    printf 'Usage: [GIT_SUBDO_EXIT_STATUS_NO_SUBMODULES=99] %q %s%s %s\n' "$(basename "$1")" '--repeat [--no-pager] [--no-header|--only-successful-dirs|--only-successful-headers|--only-failing-dirs|--only-failing-headers]' "${hasProgressNotification:+ [--progress SINK]}" '[-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS] [-j|--include-superproject|-J|--include-superproject-last] [-c|--command "COMMANDLINE" [-c ...]] [[--] SIMPLECOMMAND [...]]'
 }
 printUsage()
 {
@@ -46,9 +46,16 @@ the command output.
 			view if there's too much output).
     --no-header		Do not output the header line before command output (and
 			no separating empty line after it).
+    --only-successful-dirs
+			Suppress any output from COMMANDLINE and only output the
+			submodule dirspec for successful executions of
+			COMMANDLINE.
     --only-successful-headers
 			Suppress any output from COMMANDLINE and only output the
 			submodule name for successful executions of COMMANDLINE.
+    --only-failing-dirs
+			Suppress any output from COMMANDLINE and only output the
+			submodule dirspec for failed executions of COMMANDLINE.
     --only-failing-headers
 			Suppress any output from COMMANDLINE and only output the
 			submodule name for failed executions of COMMANDLINE.${hasProgressNotification:+
@@ -149,6 +156,7 @@ predicateCommands=
 commands=
 isHeader=; type -t withHeader >/dev/null && isHeader=t
 compareOp=
+compareVar=
 progressSink=
 isIncludeSuperproject=
 isIncludeSuperprojectLast=
@@ -187,9 +195,12 @@ do
 	--recursive)		shift; submoduleRecurseArg=(--recursive);;
 	--no-pager)		shift; pager=();;
 	--no-header)		shift; isHeader=;;
+	--only-successful-dirs)
+				shift; isHeader=; compareOp=-eq; compareVar=dirspec;;
 	--only-successful-headers)
-				shift; isHeader=; compareOp=-eq;;
-	--only-failing-headers)	shift; isHeader=; compareOp=-ne;;
+				shift; isHeader=; compareOp=-eq; compareVar=header;;
+	--only-failing-dirs)	shift; isHeader=; compareOp=-ne; compareVar=dirspec;;
+	--only-failing-headers)	shift; isHeader=; compareOp=-ne; compareVar=header;;
 	--progress)		shift; progressSink="$1"; shift;;
 	--interactive|-i)	shift; isInteractive=t; pager=(); isHeader=; progressSink='addendum';;
 	--separate-errors)	shift; errorRedir='';;

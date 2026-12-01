@@ -12,7 +12,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s%s %s\n' "$(basename "$1")" '[--no-pager] [--no-header|--only-successful-headers|--only-failing-headers] [--branch-name]' "${hasProgressNotification:+ [--progress SINK]}" "[-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS] [--skip-files] [-s|--skip-foreign|--foreign-command \"COMMANDLINE\" [...]] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_WCDOCORE_EXEC_END} [--predicate-exec ...] | --repeat] [-c|--command \"COMMANDLINE\" [-c ...] | --exec SIMPLECOMMAND [...] ${GIT_WCDOCORE_EXEC_END} [--exec ...]] [--] WORKING-COPY [...] [-- SIMPLECOMMAND ...] [-?|-h|--help]"
+    printf 'Usage: %q %s%s %s\n' "$(basename "$1")" '[--no-pager] [--no-header|--only-successful-dirs|--only-successful-headers|--only-failing-dirs|--only-failing-headers] [--branch-name]' "${hasProgressNotification:+ [--progress SINK]}" "[-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS] [--skip-files] [-s|--skip-foreign|--foreign-command \"COMMANDLINE\" [...]] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_WCDOCORE_EXEC_END} [--predicate-exec ...] | --repeat] [-c|--command \"COMMANDLINE\" [-c ...] | --exec SIMPLECOMMAND [...] ${GIT_WCDOCORE_EXEC_END} [--exec ...]] [--] WORKING-COPY [...] [-- SIMPLECOMMAND ...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -38,9 +38,17 @@ Puts a header line (unless --no-header) that contains the WORKING-COPY name
 			view if there's too much output).
     --no-header		Do not output the header line before command output (and
 			no separating empty line after it).
+    --only-successful-dirs
+			Suppress any output from COMMANDLINE and only output the
+			WORKING-COPY dirspec for successful executions of
+			COMMANDLINE.
     --only-successful-headers
 			Suppress any output from COMMANDLINE and only output the
 			WORKING-COPY name for successful executions of
+			COMMANDLINE.
+    --only-failing-dirs
+			Suppress any output from COMMANDLINE and only output the
+			WORKING-COPY dirspec for failed executions of
 			COMMANDLINE.
     --only-failing-headers
 			Suppress any output from COMMANDLINE and only output the
@@ -134,6 +142,7 @@ predicateCommands=
 commands=
 isHeader=; type -t withHeader >/dev/null && isHeader=t
 compareOp=
+compareVar=
 isBranchName=
 progressSink=
 isInteractive=
@@ -189,9 +198,12 @@ do
 				;;
 	--no-pager)		shift; pager=();;
 	--no-header)		shift; isHeader=;;
+	--only-successful-dirs)
+				shift; isHeader=; compareOp=-eq; compareVar=dirspec;;
 	--only-successful-headers)
-				shift; isHeader=; compareOp=-eq;;
-	--only-failing-headers)	shift; isHeader=; compareOp=-ne;;
+				shift; isHeader=; compareOp=-eq; compareVar=header;;
+	--only-failing-dirs)	shift; isHeader=; compareOp=-ne; compareVar=dirspec;;
+	--only-failing-headers)	shift; isHeader=; compareOp=-ne; compareVar=header;;
 	--branch-name)		shift; isBranchName=t;;
 	--progress)		shift; progressSink="$1"; shift;;
 	--interactive|-i)	shift; isInteractive=t; pager=(); isHeader=; progressSink='addendum';;
@@ -330,7 +342,7 @@ execute()
 
     if [ -n "$compareOp" ]; then
 	[ $newStatus $compareOp 0 ] \
-	    && printf '%s\n' "$header"
+	    && printf '%s\n' "${!compareVar}"
     fi
 
     abortIfDesired $newStatus

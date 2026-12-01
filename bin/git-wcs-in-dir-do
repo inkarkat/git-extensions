@@ -109,11 +109,12 @@ if [ ${#dirspecs[@]} -eq 0 ]; then
     exit 2
 fi >&2
 
+typeset -a errorMessages=()
 typeset -a wcs=()
 for baseDir in "${dirspecs[@]}"
 do
     if [ ! -d "$baseDir" ]; then
-	[ "$isQuiet" ] || printf >&2 'ERROR: Not a directory: %s\n' "$baseDir"
+	errorMessages+=("ERROR: Not a directory: $baseDir")
 	continue
     fi
 
@@ -129,9 +130,12 @@ do
     done
 done
 if [ ${#wcs[@]} -eq 0 ]; then
-    [ "$isQuiet" ] || echo >&2 "ERROR: No working copies found."
-    exit 1
+    [ ${#errorMessages[@]} -gt 0 ] || errorMessages+=('ERROR: No working copies found.')
+    [ "$isQuiet" ] || printf >&2 '%s\n' "${errorMessages[@]}"
+    exit 99
 fi
+[ ${#errorMessages[@]} -eq 0 ] || [ "$isQuiet" ] \
+    || printf >&2 '%s\n' "${errorMessages[@]}"
 
 dashdashArgs=("${wcs[@]}" --)	# executeCommand() takes dashdashArgs as the working copies.
 GIT_WCDO_STORE_SUBCOMMAND='wcs-in-dir' \

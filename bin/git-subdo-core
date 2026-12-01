@@ -63,8 +63,8 @@ the command output.
 			through one of the SINKs of the progressNotification
 			command.}
     --interactive|-i	For use with interactive COMMANDs that query the user or
-			open an editor; combination of --no-pager --no-header${hasProgressNotification:+
-			and --progress addendum}.
+			open an editor; implies --no-pager${hasProgressNotification:+ and
+			--progress addendum}.
     --separate-errors	Do not combine command output and command errors into
 			one (paged) stream. Commands that just cause error
 			output won't have a header then. Error output will
@@ -154,7 +154,7 @@ predicateComparison=-eq
 predicateInversionArg=
 predicateCommands=
 commands=
-isHeader=; type -t withHeader >/dev/null && isHeader=t
+useWithHeader=; type -t withHeader >/dev/null && useWithHeader=t
 compareOp=
 compareVar=
 progressSink=
@@ -194,15 +194,15 @@ do
 	--command|-c)		shift; commands+="${commands:+ $GIT_SUBDOCORE_COMMAND_JOINER }$1"; shift;;
 	--recursive)		shift; submoduleRecurseArg=(--recursive);;
 	--no-pager)		shift; pager=();;
-	--no-header)		shift; isHeader=;;
+	--no-header)		shift; useWithHeader=;;
 	--only-successful-dirs)
-				shift; isHeader=; compareOp=-eq; compareVar=dirspec;;
+				shift; useWithHeader=; compareOp=-eq; compareVar=dirspec;;
 	--only-successful-headers)
-				shift; isHeader=; compareOp=-eq; compareVar=header;;
-	--only-failing-dirs)	shift; isHeader=; compareOp=-ne; compareVar=dirspec;;
-	--only-failing-headers)	shift; isHeader=; compareOp=-ne; compareVar=header;;
+				shift; useWithHeader=; compareOp=-eq; compareVar=header;;
+	--only-failing-dirs)	shift; useWithHeader=; compareOp=-ne; compareVar=dirspec;;
+	--only-failing-headers)	shift; useWithHeader=; compareOp=-ne; compareVar=header;;
 	--progress)		shift; progressSink="$1"; shift;;
-	--interactive|-i)	shift; isInteractive=t; pager=(); isHeader=; progressSink='addendum';;
+	--interactive|-i)	shift; isInteractive=t; pager=(); useWithHeader=; progressSink='addendum';;
 	--separate-errors)	shift; errorRedir='';;
 	--no-git-color)		shift; isGitColor=;;
 	--no-color|--color=*)	colorArg=("$1"); shift;;
@@ -278,7 +278,7 @@ fi
 # Git, unless this command's output itself is redirected. Also don't do this if
 # the user explicitly turned off color.
 gitColorArg=()
-if [ -n "$pager" -o -n "$isHeader" ] && isNeedColorArgumentWhenPiping "${colorArg[@]}"; then
+if [ -n "$pager" -o -n "$useWithHeader" ] && isNeedColorArgumentWhenPiping "${colorArg[@]}"; then
     colorArg=(--color=always)	# Force for withHeader
     [ "$isGitColor" ] && gitColorArg=(--color=always)	# Force for Git
 fi
@@ -318,7 +318,7 @@ if [ $# -gt 0 ]; then
     commands+="${commands:+ $GIT_SUBDOCORE_COMMAND_JOINER }${quotedSimpleCommand% }"
 fi
 if [ -z "$commands" ]; then
-    isHeader=
+    useWithHeader=
     commands='echo "${displaypath:-$superprojectName}"'
 fi
 readonly RUNTIME_DIRSPEC="${XDG_RUNTIME_DIR:-/tmp}/git-extensions"
@@ -396,9 +396,10 @@ subdo()
 
 	local header="${isIncludeSuperproject:+${superprojectName}${displaypath:+/}}${displaypath?}"
 	reportProgress "${header:?}"
-	[ ! "$isInteractive" ] || header "${colorArg[@]}" --id "$GIT_SUBDO_HEADER_ID" -- "${header:?}"
+	[ ! "$isInteractive" ] || [ ! "$isHeader" ] \
+	    || header "${colorArg[@]}" --id "$GIT_SUBDO_HEADER_ID" -- "${header:?}"
 
-	(eval "${isHeader:+{}${compareOp:+{}" ${predicateOutput:+printf %s\\\\n \"\$predicateOutput\"; }"$commands" "${isHeader:+; \} $errorRedir | withHeader "${colorArg[@]}" --id '$GIT_SUBDO_HEADER_ID' -- '${header:?}'}${compareOp:+; \} >/dev/null}")
+	(eval "${useWithHeader:+{}${compareOp:+{}" ${predicateOutput:+printf %s\\\\n \"\$predicateOutput\"; }"$commands" "${useWithHeader:+; \} $errorRedir | withHeader "${colorArg[@]}" --id '$GIT_SUBDO_HEADER_ID' -- '${header:?}'}${compareOp:+; \} >/dev/null}")
 	local newStatus=$?
 
 	if [ -n "$compareOp" ]; then

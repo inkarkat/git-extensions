@@ -10,6 +10,8 @@ ${DEBUG:+eval $(debugtrace -o $- -- "$@")}
 : ${GIT_WIPS_STALESTABLE_EXCLUDE_PATTERN:='^Merge tag \|\b\(POC\|TEMP\|TEST\|TODO\|WIP\|Build\|Cleanup\|Comments\|Cosmetics\|Debugging\|Dev\|Documentation\|Housekeeping\|Interim\|Minor\|Refactoring\|Style\|Tests\): '}    # Regular expression that excludes matching commit messages.
 
 readonly EXCLUDED_TAGS_CONFIG_KEY='uptodate.excludedTags'
+readonly DEFAULTS_CONFIG_KEY='wips.defaults'
+readonly EXCLUSIONS_CONFIG_KEY='wips.exclusions'
 
 printShortUsage()
 {
@@ -110,11 +112,19 @@ deselected (from all checks on offer) via -name.
 - stalestable:
 	    where the stable branch is behind master and also has not been
 	    updated for a while (i.e. you should do a new release)
+
+CONFIGURATION:
+- $DEFAULTS_CONFIG_KEY
+    A multi-valued list of default command-line arguments.
+- $EXCLUSIONS_CONFIG_KEY
+    A multi-valued list checks to exclude (even if explicitly requested on the
+    command line).
 HELPTEXT
 }
 
-typeset -a rcLines=(); readarray -t rcLines < <(git config get --all wips.defaults 2>/dev/null)
+typeset -a rcLines=(); readarray -t rcLines < <(git config get --all "$DEFAULTS_CONFIG_KEY" 2>/dev/null)
 set -- "${rcLines[@]}" "$@"; unset rcLines
+typeset -a excludedChecks=(); readarray -t excludedChecks < <(git config get --all "$EXCLUSIONS_CONFIG_KEY" 2>/dev/null)
 typeset -a recursiveArgs=()
 typeset -a colorArg=()
 typeset -a submoduleColorArg=()
@@ -180,6 +190,10 @@ do
 	*)  printUsage "$0" >&2; exit 2;;
     esac
     isFirst=
+done
+for check in "${excludedChecks[@]}"
+do
+    unset "checks[$check]"
 done
 
 recurseSubmodules()

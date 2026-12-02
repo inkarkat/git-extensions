@@ -3,12 +3,19 @@ set -o pipefail
 
 printUsage()
 {
+    local what="$(
+	gh repo list --help \
+	    | grep -o 'has[[:upper:]][[:alnum:]]\+Enabled' \
+	    | unsurround has Enabled \
+	    | decapitalize \
+	    | joinBy - '|'
+	)"
     cat <<HELPTEXT
 Print repository names / URLs for all repositories owned by the current / passed
-user or organization that have WHAT enabled / disabled.
+user or organization that have ${what:-WHAT} enabled / disabled.
 HELPTEXT
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" 'enabled|disabled WHAT [--url] [GH-REPO-FILTER-ARGS ...] [<owner>] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "enabled|disabled ${what:-WHAT} [--url] [GH-REPO-FILTER-ARGS ...] [<owner>] [-?|-h|--help]"
 }
 
 value=

@@ -26,13 +26,7 @@ if ! git existsremote origin; then
     exit 4
 fi
 
-me="$(git me-in-github)"
-# XXX: gh does not understand {repo} here.
-#exec gh repo archive "${me:?}/{repo}" --yes
-
-repo="$(git remote get-url origin)" || exit 3
-[[ "$repo" =~ [:/]"$me"/([^/]+)\.git$ ]] || exit 3
-repo="${BASH_REMATCH[1]}"
-gh repo archive "${me:?}/${repo}" --yes || exit $?
+originRepo="$(hub-ouserrepo)" || exit 3
+gh repo archive "$originRepo" --yes || exit $?
 
 [ "$isKeepRemote" ] || git remote remove origin

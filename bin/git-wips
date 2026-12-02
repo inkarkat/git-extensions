@@ -115,6 +115,7 @@ HELPTEXT
 
 typeset -a rcLines=(); readarray -t rcLines < <(git config get --all wips.defaults 2>/dev/null)
 set -- "${rcLines[@]}" "$@"; unset rcLines
+typeset -a excludedChecks=(); readarray -t excludedChecks < <(git config get --all wips.exclusions 2>/dev/null)
 typeset -a recursiveArgs=()
 typeset -a colorArg=()
 typeset -a submoduleColorArg=()
@@ -180,6 +181,10 @@ do
 	*)  printUsage "$0" >&2; exit 2;;
     esac
     isFirst=
+done
+for check in "${excludedChecks[@]}"
+do
+    unset "checks[$check]"
 done
 
 recurseSubmodules()

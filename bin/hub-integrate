@@ -10,7 +10,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--force] [--recurse-submodules=on-demand] [--push-submodules] [--delete-merged-submodule-branches] [--no-delete] [--no-wait|--no-pull] [--rebase-single|--rebase|--merge|--squash] [-y|--yes] [--offer] [--check] [--make-ready] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--remote REMOTE|-R|--repo (WORKING-COPY [--remote REMOTE])|[HOST/]OWNER/REPO] [--force] [--recurse-submodules=on-demand] [--push-submodules] [--delete-merged-submodule-branches] [--no-delete] [--no-wait|--no-pull] [--rebase-single|--rebase|--merge|--squash] [-y|--yes] [--offer] [--check] [--make-ready] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -31,6 +31,14 @@ HELPDESCRIPTION
     printShortUsage "$1"
     echo
     cat <<HELPTEXT
+    --remote REMOTE	Select the repository of REMOTE (default is upstream /
+			the default repository configured in gh).
+    --repo|-R WORKING-COPY
+			Select another repository in WORKING-COPY (using its
+			default remote / passed REMOTE)
+    --repo|-R [HOST/]OWNER/REPO
+			Select another repository using the [HOST/]OWNER/REPO
+			format.
     --force		Force-push the current branch (when the branch has
 			diverged from the tracked remote).
     --recurse-submodules=on-demand
@@ -78,6 +86,7 @@ printChecksIgnoredNote()
     printChecksIgnoredNote() { :; }
 }
 
+typeset -a remoteArgs=(--default-remote upstream)
 typeset -a pushBranchForceArg=()
 typeset -a pushBranchArgs=()
 isDelete=t
@@ -101,6 +110,8 @@ do
 	--no-color|--color=*)
 			shift;;
 	--color)	shift; shift;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
 	--no-delete)	shift; isDelete=;;
 	--no-wait)	shift; isWait=;;
 	--no-pull)	shift; isPull=;;
@@ -177,7 +188,7 @@ fi
 } < <(
     typeset -a prefixCommands=()
     type -t invocationMessage >/dev/null && prefixCommands=(invocationMessage --message 'Searching for PR...' --success FOUND --fail NONE -- "${prefixCommands[@]}")
-    "${prefixCommands[@]}" gh pr view \
+    "${prefixCommands[@]}" rgh "${remoteArgs[@]}" pr view \
 	--json 'baseRefName,headRefName,headRefOid,isDraft,mergeable,state,number,title' \
 	--template '{{.baseRefName}}{{"\n"}}{{.headRefName}}{{"\n"}}{{.headRefOid}}{{"\n"}}{{.isDraft}}{{"\n"}}{{.mergeable}}{{"\n"}}{{.state}}{{"\n"}}{{.number}}{{"\n"}}{{.title}}{{"\n"}}' \
 	"$sourceBranch"
@@ -320,10 +331,10 @@ if [ "$mergeResolutionArg" != '--rebase' ]; then
 fi
 
 if [ "$isMakeReady" ]; then
-    gh pr ready "$prNumber" || exit $?
+    rgh "${remoteArgs[@]}" pr ready "$prNumber" || exit $?
 fi
 
-gh pr merge \
+rgh "${remoteArgs[@]}" pr merge \
     --auto ${mergeResolutionArg:---merge} ${isDelete:+--delete-branch} \
     --match-head-commit "$sourceRef" \
     ${mergeSubject:+--subject "$mergeSubject"} ${mergeBody:+--body "$mergeBody"} \

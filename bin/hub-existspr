@@ -1,16 +1,42 @@
 #!/bin/bash
 
+printShortUsage()
+{
+    # Note: short followed by long option; if the user knows the short one, she can
+    # skim the long one.
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-p|--print] [--remote REMOTE|-R|--repo (WORKING-COPY [--remote REMOTE])|[HOST/]OWNER/REPO] [-h|--head HEAD] [-b|--base BASE] [-s|--state STATE] [-?|--help]'
+}
 printUsage()
 {
-    cat <<HELPTEXT
+    # This is the short help when launched with no or incorrect arguments.
+    # It is printed to stderr to avoid accidental processing.
+    printShortUsage "$1" >&2
+    printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
+}
+printLongUsage()
+{
+    # This is the long "man page" when launched with the help argument.
+    # It is printed to stdout to allow paging with 'more'.
+    cat <<HELPDESCRIPTION
 Check whether a pull-request for the current commit / passed HEAD [to BASE]
 exists.
-HELPTEXT
+HELPDESCRIPTION
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-p|--print] [-R|--repo [HOST/]OWNER/REPO] [-h|--head HEAD] [-b|--base BASE] [-s|--state STATE] [-?|--help]'
+    printShortUsage "$1"
+    echo
+    cat <<HELPTEXT
+    --remote REMOTE	Select the repository of REMOTE (default is upstream /
+			the default repository configured in gh).
+    --repo|-R WORKING-COPY
+			Select another repository in WORKING-COPY (using its
+			default remote / passed REMOTE)
+    --repo|-R [HOST/]OWNER/REPO
+			Select another repository using the [HOST/]OWNER/REPO
+			format.
+HELPTEXT
 }
 
-typeset -a repoArgs=()
+typeset -a remoteArgs=(--default-remote upstream)
 base=
 head=HEAD
 isPrint=
@@ -18,9 +44,10 @@ typeset -a hubprArgs=()
 while [ $# -ne 0 ]
 do
     case "$1" in
-	--help|-\?)	shift; printUsage "$0"; exit 0;;
+	--help|-\?)	shift; printLongUsage "$0"; exit 0;;
 	--print|-p)	shift; isPrint=t;;
-	--repo|-R)	repoArgs+=("$1" "${2:?}"); shift; shift;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
 	--base|-b)	shift; base="${1:?}"; shift;;
 	--head|-h)	shift; head="${1:?}"; shift;;
 	--state|-s)	hubprArgs+=("$1" "${2:?}"); shift; shift;;
@@ -58,5 +85,5 @@ do
     else
 	: ${status:=1}
     fi
-done < <(gh pr list --json headRefOid,headRefName,baseRefOid,baseRefName,number,title --template '{{range .}}{{.headRefOid}}{{"\t"}}{{.headRefName}}{{"\t"}}{{.baseRefOid}}{{"\t"}}{{.baseRefName}}{{"\t"}}{{.number}}{{"\t"}}{{.title}}{{"\n"}}{{end}}' "${repoArgs[@]}" "${hubprArgs[@]}")
+done < <(rgh "${remoteArgs[@]}" pr list --json headRefOid,headRefName,baseRefOid,baseRefName,number,title --template '{{range .}}{{.headRefOid}}{{"\t"}}{{.headRefName}}{{"\t"}}{{.baseRefOid}}{{"\t"}}{{.baseRefName}}{{"\t"}}{{.number}}{{"\t"}}{{.title}}{{"\n"}}{{end}}' "${hubprArgs[@]}")
 exit ${status:-99}

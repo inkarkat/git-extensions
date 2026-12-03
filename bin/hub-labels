@@ -5,8 +5,6 @@ readonly scriptDir="$([ "${BASH_SOURCE[0]}" ] && dirname -- "${BASH_SOURCE[0]}" 
 [ -d "$scriptDir" ] || { echo >&2 "ERROR: Cannot determine script directory!"; exit 3; }
 readonly projectDir="${scriptDir}/.."
 
-: ${HUB_LABELS_OWNER:='{owner}'}
-: ${HUB_LABELS_REPO:='{repo}'}
 : ${HUB_LABELS_DEFAULT_LABEL_FILESPEC:=${projectDir}/etc/github-issue-labels.tsv}
 
 LONGUSAGE=
@@ -14,11 +12,13 @@ printLongUsage()
 {
     # This is the long "man page" when launched with the help argument.
     # It is printed to stdout to allow paging with 'more'.
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--remote REMOTE|-R|--repo (WORKING-COPY [--remote REMOTE])|[HOST/]OWNER/REPO] [-?|-h|--help] ...'
+    $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
 List the labels defined for the current GitHub repository.
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--color=(always|auto|never)|--no-color] list [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... [--color=(always|auto|never)|--no-color] list'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
 Add / update [/ delete only LABEL-NAME(s) from] my default labels to the current
@@ -27,13 +27,24 @@ The labels are stored as tab-separated values (RGB-COLOR NAME DESCRIPTION); by
 default in file ${HUB_LABELS_DEFAULT_LABEL_FILESPEC}
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" 'set [DEFAULT-LABEL-FILESPEC] [LABEL-NAME ...]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... set [DEFAULT-LABEL-FILESPEC] [LABEL-NAME ...]'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
 Delete the passed labels on the current GitHub repository.
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" 'delete LABEL-NAME [...]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... delete LABEL-NAME [...]'
+    $LONGUSAGE echo
+    $LONGUSAGE cat <<HELPTEXT
+    --remote REMOTE	Select the repository of REMOTE (default is the
+			repository configured in gh).
+    --repo|-R WORKING-COPY
+			Select another repository in WORKING-COPY (using its
+			default remote / passed REMOTE)
+    --repo|-R [HOST/]OWNER/REPO
+			Select another repository using the [HOST/]OWNER/REPO
+			format.
+HELPTEXT
 }
 printShortUsage()
 {
@@ -48,6 +59,7 @@ printUsage()
 }
 
 isColor=; type -t colorizeHex >/dev/null && [ -t 1 ] && isColor=t
+typeset -a remoteArgs=(--use-default-remote)
 action=usageError
 while [ $# -ne 0 ]
 do
@@ -62,6 +74,9 @@ do
 			esac
 			shift; shift
 			;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
+
 	list)		shift; action=listLabels; break;;
 	set)		shift; action=setDefaultLabels; break;;
 	delete)		shift; action=deleteLabels; break;;
@@ -80,7 +95,7 @@ usageError()
 unset label
 apiCall()
 {
-    hub api "$@" "repos/${HUB_LABELS_OWNER}/${HUB_LABELS_REPO}/labels${label:+/}${label}"
+    rgh "${remoteArgs[@]}" api "$@" "repos/{owner}/{repo}/labels${label:+/}${label}"
 }
 
 listLabels()

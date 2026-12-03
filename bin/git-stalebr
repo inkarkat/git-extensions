@@ -7,7 +7,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    local hubOptions=; [ "$HUB" ] && hubOptions='[-R|--repo [HOST/]OWNER/REPO] [--only-mine] [--pull-requests-from-repo WORKING-COPY|[HOST/]OWNER/REPO [--pull-requests-from-repo ...] [--pull-requests-from-here]]'
+    local hubOptions=; [ "$HUB" ] && hubOptions='[--only-mine] [--pull-requests-from-remote REMOTE] [--pull-requests-from-repo WORKING-COPY|[HOST/]OWNER/REPO [--pull-requests-from-repo ...] [--pull-requests-from-here]]'
     printf 'Usage: %q %s%s %s\n' "$(basename "$1")" '[--bare|--quiet] [--compare-to <branch>|<commit>|""] [-r|--remote REMOTE|-a]' "${hubOptions:+ }${hubOptions}" '[-n|--newer|-o|--older|-lt|-le|-eq|-ne|-ge|-gt AGE[SUFFIX]] [--include-current] [--include-master] [--include-base] [--include-all] [--] [<branch-glob> ...] [-?|-h|--help]'
 }
 printUsage()
@@ -44,13 +44,16 @@ SUFFIX may be 's' for seconds (the default), 'm' for minutes, 'h' for hours, 'd'
 for days, 'w' for weeks, 'mo' for months, 'y' for years, 'g' for generations.
 HELPTEXT
     [ "$HUB" ] && cat <<HUB-HELPTEXT
-    --repo|-R [HOST/]OWNER/REPO
-			Select another repository using the [HOST/]OWNER/REPO
-			format.
+    --remote REMOTE	List branches in REMOTE instead of local ones.
     --only-mine		Only consider branches from pull requests that have been
 			opened from my GitHub clone. By default, it assumes that
 			I'm potentially collaborating with other contributors
 			and checking out their PR branches as well.
+    --pull-requests-from-remote REMOTE
+			Obtain pull request branches that are not stale (even if
+			older) from REMOTE (here or in a following
+			--pull-requests-from-repo WORKING-COPY). Default is
+			upstream / the default repository configured in gh.
     --pull-requests-from-repo WORKING-COPY|[HOST/]OWNER/REPO
 			Obtain pull request branches that are not stale (even if
 			older) from WORKING-COPY / the remote OWNER/REPO. Useful
@@ -65,6 +68,8 @@ HELPTEXT
 HUB-HELPTEXT
 }
 
+typeset -ra LIST_PR_BRANCHES_COMMAND=(rgh --default-remote upstream pr list --json headRefName --template '{{range .}}{{.headRefName}}{{"\n"}}{{end}}')
+typeset -a prRemoteArgs=()
 listPrBranches()
 {
     # The GitHub format for branches is [OWNER:]BRANCH; we only want the branch
@@ -72,7 +77,7 @@ listPrBranches()
     [ "$isOnlyMine" ] \
 	&& typeset -a branchFilter=(-n -e "s#^$(git me-in-github):##p") \
 	|| typeset -a branchFilter=(-e 's#^[^:]\+:##')
-    gh pr list --json headRefName --template '{{range .}}{{.headRefName}}{{"\n"}}{{end}}' "${repoArgs[@]}" \
+    "${LIST_PR_BRANCHES_COMMAND[@]}" "${prRemoteArgs[@]}" \
 	| sed "${branchFilter[@]}"
 }
 isReadPrBranches=; [ "$HUB" ] || isReadPrBranches=t
@@ -87,7 +92,6 @@ readPrBranches()
     isReadPrBranches=t
 }
 
-typeset -a repoArgs=()
 isBare=
 isQuiet=
 isOnlyMine=
@@ -103,7 +107,6 @@ do
 	--no-color|--color=*)
 			shift;;
 	--color)	shift; shift;;
-	--repo|-R)	repoArgs+=("$1" "${2:?}"); shift; shift;;
 	--bare)		shift; isBare=t; additionalBranchInfoArgs=(--bare);;
 	--quiet|-q)	shift; isQuiet=t;;
 	--compare-to)	shift; compareTo="$1"; shift;;
@@ -115,15 +118,11 @@ do
 			done
 			;;
 	--remote)	branchScope+=("$1" "$2"); persistentBranchFilters+=("$1" "$2"); shift; shift;;
+	--pull-requests-from-remote)
+			shift; prRemoteArgs=(--remote "${1:?}"); shift;;
 	--pull-requests-from-repo)
 			shift
-			if [ -d "$1" ]; then
-			    pushd "$1" >/dev/null || exit 2
-			    readPrBranches
-			    popd >/dev/null || exit 2
-			else
-			    readPrBranches gh pr list --json headRefName --template '{{range .}}{{.headRefName}}{{"\n"}}{{end}}' --repo "${1:?}"
-			fi
+			readPrBranches "${LIST_PR_BRANCHES_COMMAND[@]}" "${prRemoteArgs[@]}" --repo "${1:?}"
 			shift
 			;;
 	--only-mine)	shift; isOnlyMine=t;;

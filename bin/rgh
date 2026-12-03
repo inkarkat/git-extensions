@@ -1,0 +1,67 @@
+#!/bin/bash
+
+defaultGh()
+{
+    exec ${DEBUG:+debugcommand --for gh --io-modules --} gh "$@"
+}
+
+remoteGh()
+{
+    GH_REPO="${userRepo:?}" \
+	exec ${DEBUG:+debugcommand --for gh --io-modules --} gh "$@"
+}
+
+isUseDefaultRemote=
+defaultRemote=
+userRepo=
+remote=
+typeset -a args=()
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	exec gh "$@";;
+	--use-default-remote)
+			shift; isUseDefaultRemote=t;;
+	--default-remote)
+			shift; defaultRemote="${1:?}"; shift;;
+	--repo|-R)	shift; userRepo="${1:?}"; shift;;
+	--remote)	shift; remote="${1:?}"; shift;;
+	--print-repo)	shift
+			defaultGh() { exec gh repo set-default --view; }
+			remoteGh()  { printf '%s\n' "$userRepo"; exit 0; }
+			;;
+	--)		args+=("$1"); shift; break;;
+	*)		args+=("$1"); shift;;
+    esac
+done
+set -- "${args[@]}" "$@"
+
+if [ -z "$userRepo" -a -z "$remote" ]; then
+    if [ -n "$defaultRemote" ]; then
+	if [ "$isDefaultRemote" ]; then
+	    echo >&2 'ERROR: Cannot combine --use-default-remote and --default-remote REMOTE.'
+	    exit 2
+	fi
+	if git-existsremote "$defaultRemote"; then
+	    remote="$defaultRemote"
+	else
+	    defaultGh "$@"
+	fi
+    elif [ "$isUseDefaultRemote" ]; then
+	defaultGh "$@"
+    else
+	remote="${1:?}"; shift
+    fi
+fi
+[ -n "$userRepo" ] || userRepo="$(hub-ruserrepo "$remote")" || exit $?
+
+if [ -d "$userRepo" ]; then
+    cd "$userRepo" || exit 2
+    if [ -n "$remote" ]; then
+	userRepo="$(hub-ruserrepo "$remote")" || exit $?
+	remoteGh "$@"
+    fi
+    defaultGh "$@"
+else
+    remoteGh "$@"
+fi

@@ -3,19 +3,20 @@
 printUsage()
 {
     cat <<HELPTEXT
-Test whether the repo in ${remote:-${userRepo:-REMOTE}} has been archived (made read-only).
+Test whether the repo in ${remote:-REMOTE} has been archived (made read-only).
 HELPTEXT
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" "${remote:-${userRepo:--R|--repo OWNER/REPO|REMOTE}} [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "${remote:--R|--repo WORKING-COPY|OWNER/REPO|REMOTE} [-?|-h|--help]"
 }
 
-userRepo=
+typeset -a remoteArgs=()
 case "$1" in
     --help|-h|-\?)	shift; printUsage "$0"; exit 0;;
-    --repo|-R)		shift; userRepo="${1:?}"; shift;;
+    --remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); remote="$2"; shift; shift;;
 esac
-if [ -z "$userRepo" ]; then
-    remote="${1:?}"; shift
+if [ ${#remoteArgs[@]} -eq 0 ]; then
+    remoteArgs=(--remote "${1:?}"); shift
 fi
 case "$1" in
     --help|-h|-\?)	shift; printUsage "$0"; exit 0;;
@@ -27,7 +28,5 @@ if [ $# -ne 0 ]; then
     printUsage "$0" >&2
     exit 2
 fi
-[ -n "$userRepo" ] || userRepo="$(hub-ruserrepo "$remote")" || exit $?
-
-response="$(GH_REPO="$userRepo" gh api 'repos/{owner}/{repo}' --jq '.archived')" || exit 3
+response="$(rgh "${remoteArgs[@]}" api 'repos/{owner}/{repo}' --jq '.archived')" || exit 3
 [ "$response" = true ]

@@ -5,11 +5,24 @@
 printUsage()
 {
     gh pr list --help 2>&1 | sed \
-	-e '1s#^.*$#List pull request numbers in a GitHub repository.#' \
+	-e '1s#^.*$#List pull request numbers in upstream / the configured / passed repository.#' \
 	-e '/^ *\(-q, --jq expression\|--json fields\|-t, --template string\)/d'
 }
-case "$1" in
-    --help|-h|-\?)	shift; printUsage "$0"; exit 0;;
-esac
 
-exec gh pr list --json number --jq "sort | .[] | ${HUB_PRID_PREFIX:+\"}${HUB_PRID_PREFIX}${HUB_PRID_PREFIX:+\" + }(.number | tostring)" "$@"
+typeset -a args=()
+typeset -a remoteArgs=(--default-remote upstream)
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	shift; printUsage "$0"; exit 0;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
+	--)		args+=("$1"); shift; break;;
+	*)		args+=("$1"); shift;;
+    esac
+done
+set -- "${args[@]}" "$@"
+
+
+exec rgh "${remoteArgs[@]}" \
+    pr list --json number --jq "sort | .[] | ${HUB_PRID_PREFIX:+\"}${HUB_PRID_PREFIX}${HUB_PRID_PREFIX:+\" + }(.number | tostring)" "$@"

@@ -4,7 +4,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-R|--repo [HOST/]OWNER/REPO] [-i|--as-integration-message|--as-title-and-integration-message|--bare|-m|--as-merge-message|--only-ids] [-Q|--qualified-with-userrepo|-u|--url] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--remote REMOTE|-R|--repo (WORKING-COPY [--remote REMOTE])|[HOST/]OWNER/REPO] [-i|--as-integration-message|--as-title-and-integration-message|--bare|-m|--as-merge-message|--only-ids] [-Q|--qualified-with-userrepo|-u|--url] [-?|-h|--help]'
     echo
     printf 'Usage: %q %s\n' "$(basename "$1")" '... [COMMIT|PR-IDENTIFIER [...]]'
     echo
@@ -31,6 +31,14 @@ HELPDESCRIPTION
     printShortUsage "$1"
     echo
     cat <<HELPTEXT
+    --remote REMOTE	Select the repository of REMOTE (default is upstream /
+			the default repository configured in gh).
+    --repo|-R WORKING-COPY
+			Select another repository in WORKING-COPY (using its
+			default remote / passed REMOTE)
+    --repo|-R [HOST/]OWNER/REPO
+			Select another repository using the [HOST/]OWNER/REPO
+			format.
     --as-integration-message|-i
 			Output in a format suitable for a pull request that
 			wants to reference the PR(s).
@@ -55,7 +63,7 @@ HELPTEXT
 }
 
 action=list
-typeset -a repoArgs=()
+typeset -a remoteArgs=(--default-remote upstream)
 isQualified=
 prIdentifierTemplate='#{{.number}}'
 typeset -a identifiers=()
@@ -70,7 +78,8 @@ do
 	--no-color|--color=*)
 			shift;;
 	--color)	shift; shift;;
-	--repo|-R)	repoArgs+=("$1" "${2:?}"); shift; shift;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
 	--as-integration-message|-i)
 			shift; action=integrationMessage;;
 	--as-title-and-integration-message)
@@ -203,7 +212,8 @@ obtainFromGitHub()
 	elif [[ "$arg" =~ ^#?([[:digit:]]+)$ ]] \
 	    && local argPrId="${BASH_REMATCH[1]}" \
 	    && IFS=$'\t' read -r prNumber prCommitId prHeadBranch prBaseBranch prIdentifier prTitle < <(
-		gh pr view --json headRefOid,headRefName,baseRefName,number,url,title --template '{{.number}}{{"\t"}}'"$prTemplate"'{{"\n"}}' "${repoArgs[@]}" "$argPrId"
+		rgh "${remoteArgs[@]}" \
+		    pr view --json headRefOid,headRefName,baseRefName,number,url,title --template '{{.number}}{{"\t"}}'"$prTemplate"'{{"\n"}}' "$argPrId"
 	    ) \
 	    && [ "$prNumber" = "$argPrId" ]
 	then
@@ -219,7 +229,10 @@ obtainFromGitHub()
 	do
 	    contains "$prCommitId" "${commitIds[@]}" \
 		&& addPr "$prTitle" "$prHeadBranch" "$prBaseBranch" "$prIdentifier"
-	done < <(gh pr list --json headRefOid,headRefName,baseRefName,number,url,title --template '{{range .}}'"$prTemplate"'{{"\n"}}{{end}}' "${repoArgs[@]}")
+	done < <(
+	    rgh "${remoteArgs[@]}" \
+		pr list --json headRefOid,headRefName,baseRefName,number,url,title --template '{{range .}}'"$prTemplate"'{{"\n"}}{{end}}'
+	    )
     fi
 
     [ ${#identifiers[@]} -gt 0 ]

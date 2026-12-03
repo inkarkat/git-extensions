@@ -13,7 +13,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-R|--repo OWNER/REPO] [#ID|<commit> [...]] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--remote REMOTE|-R|--repo (WORKING-COPY [--remote REMOTE])|[HOST/]OWNER/REPO] [#ID|<commit> [...]] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -34,6 +34,11 @@ HELPDESCRIPTION
     printShortUsage "$1"
     echo
     cat <<HELPTEXT
+    --remote REMOTE	Select the repository of REMOTE (default is upstream /
+			the default repository configured in gh).
+    --repo|-R WORKING-COPY
+			Select another repository in WORKING-COPY (using its
+			default remote / passed REMOTE)
     --repo|-R [HOST/]OWNER/REPO
 			Select another repository using the [HOST/]OWNER/REPO
 			format.
@@ -47,7 +52,7 @@ HELPTEXT
 }
 
 isColor=; [ -t 1 ] && isColor=t
-typeset -a repoArgs=()
+typeset -a remoteArgs=(--default-remote upstream)
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -68,7 +73,8 @@ do
 			esac
 			shift; shift
 			;;
-	--repo|-R)	repoArgs+=("$1" "${2:?}"); shift; export GH_REPO="$1"; shift;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
 	--)		shift; break;;
 	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
 	*)		break;;
@@ -79,7 +85,7 @@ done
 apiCall()
 {
     local prId="${1:?}"; shift
-    gh api "$@" "repos/{owner}/{repo}/pulls/${prId:?}/reviews"
+    rgh "${remoteArgs[@]}" api "$@" "repos/{owner}/{repo}/pulls/${prId:?}/reviews"
 }
 
 renderApproval()
@@ -114,7 +120,7 @@ if [ ${#commitIds[@]} -gt 0 ]; then
 	if contains "$prCommitId" "${commitIds[@]}"; then
 	    identifiers+=("$prIdentifier")
 	fi
-    done < <(gh pr list --json headRefOid,number --template '{{range .}}{{.headRefOid}}{{"\t"}}{{.number}}{{"\n"}}{{end}}' "${repoArgs[@]}")
+    done < <(rgh "${remoteArgs[@]}" pr list --json headRefOid,number --template '{{range .}}{{.headRefOid}}{{"\t"}}{{.number}}{{"\n"}}{{end}}')
 fi
 [ ${#identifiers[@]} -gt 0 ] || exit 1
 

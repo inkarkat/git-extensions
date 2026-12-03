@@ -56,8 +56,10 @@ HELPTEXT
 isClose=t
 isForceNoDraft=
 isDryRun=
-sourceRepo=
-targetRepo=
+sourceUserRepo=
+typeset -a sourceRemoteArgs=()
+targetUserRepo=
+typeset -a targetRemoteArgs=()
 typeset -a ghPrCreateArgs=()
 while [ $# -ne 0 ]
 do
@@ -65,12 +67,12 @@ do
 	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
 	--copy)		shift; isClose=;;
 	--source-repo|--from)
-			shift; sourceRepo="${1:?}"; shift;;
+			shift; sourceRemoteArgs=(--repo "${1:?}"); sourceUserRepo="$1"; shift;;
 	--target-repo|--to)
-			shift; targetRepo="${1:?}"; shift;;
-	--remote|-r)	shift; sourceRepo="$(hub-ruserrepo "${1:?}")"; shift;;
+			shift; targetRemoteArgs=(--repo "${1:?}"); targetUserRepo="$1"; shift;;
+	--remote|-r)	shift; sourceRemoteArgs=(--remote "${1:?}"); shift;;
 	--target-remote|-R)
-			shift; targetRepo="$(hub-ruserrepo "${1:?}")"; shift;;
+			shift; targetRemoteArgs=(--remote "${1:?}"); shift;;
 	--edit|-e)	ghPrCreateArgs+=(--editor); shift;; # Note: Different long parameter name
 	--dry-run)	ghPrCreateArgs+=("$1"); shift; isDryRun=t;;
 	-[d])		ghPrCreateArgs+=("$1"); shift;;
@@ -92,17 +94,19 @@ case $# in
 	    prIdOrBranch="$1"
 	else
 	    prIdOrBranch="$(hub-userrepo --only-appendix "$1")" || exit 4
-	    sourceRepo="$(hub-userrepo --only-user-and-repo "$1")" || exit 3
+	    sourceRemoteArgs=(--repo "$(hub-userrepo --only-user-and-repo "$1")") || exit 3
 	fi
 	;;
     *)	printUsage "$0"; exit 2;;
 esac >&2
 
-[ -n "$sourceRepo" ] || sourceRepo="$(hub-ouserrepo)" || exit 3
-[ -n "$targetRepo" ] || targetRepo="$(hub-uuserrepo)" || exit 3
+[ ${#sourceRemoteArgs[@]} -gt 0 ] || sourceRemoteArgs=(--remote origin)
+[ ${#targetRemoteArgs[@]} -gt 0 ] || targetRemoteArgs=(--remote upstream)
+: ${sourceUserRepo:=$(rgh --print-repo "${sourceRemoteArgs[@]}")}
+: ${targetUserRepo:=$(rgh --print-repo "${targetRemoteArgs[@]}")}
 
-if [ "$sourceRepo" = "$targetRepo" ]; then
-    printf 'ERROR: Source and target repositories must be different: %s\n' "$sourceRepo"
+if [ "$sourceUserRepo" = "$targetUserRepo" ]; then
+    printf 'ERROR: Source and target repositories must be different: %s\n' "$sourceUserRepo"
     exit 2
 fi >&2
 
@@ -118,17 +122,17 @@ plural()
 translateGitHubLinks()
 {
 
-    literalSourceRepo="$sourceRepo"
-    literalSourceRepo="${literalSourceRepo//\\/\\\\}"
-    literalSourceRepo="${literalSourceRepo//&/\\&}"
-    sed -e 's@\(^\|[^[:alnum:]`]\)\(#[[:digit:]]\+\)\([^[:alnum:]`]\|$\)@\1'"${literalSourceRepo//@/\\@}"'\2\3@g'
+    literalSourceUserRepo="$sourceUserRepo"
+    literalSourceUserRepo="${literalSourceUserRepo//\\/\\\\}"
+    literalSourceUserRepo="${literalSourceUserRepo//&/\\&}"
+    sed -e 's@\(^\|[^[:alnum:]`]\)\(#[[:digit:]]\+\)\([^[:alnum:]`]\|$\)@\1'"${literalSourceUserRepo//@/\\@}"'\2\3@g'
 }
 
 sourceMetadata="$(
     gh pr view \
 	--json headRefName,baseRefName,number,title,isDraft,maintainerCanModify,comments,reviews,body \
 	--template '{{.headRefName}}{{"\t"}}{{.baseRefName}}{{"\t"}}{{.number}}{{"\t"}}{{.title}}{{"\t"}}{{if .isDraft}}--draft{{end}}{{"\t"}}{{if .maintainerCanModify}}{{else}}--no-maintainer-edit{{end}}{{"\t"}}{{len .comments}}{{"\t"}}{{len .reviews}}{{"\n"}}{{.body}}{{"\n"}}' \
-	--repo "$sourceRepo" \
+	"${sourceRemoteArgs[@]}" \
 	"${prIdOrBranch:?}"
 )" || exit $?
 IFS=$'\t' read -r sourceHeadBranch sourceBaseBranch sourcePrIdentifier sourceTitle sourceDraftFlag sourceMaintainerCanModifyFlag sourceCommentNum sourceReviewNum <<<"${sourceMetadata%%$'\n'*}"
@@ -137,7 +141,7 @@ sourceBody="${sourceMetadata#*$'\n'}"
 if [[ "$sourceHeadBranch" != *:* ]]; then
     # Need to prefix a local source branch with the user name to make it valid in
     # the target repo.
-    sourceUser="${sourceRepo%%/*}"
+    sourceUser="${sourceUserRepo%%/*}"
     sourceHeadBranch="${sourceUser:?}:${sourceHeadBranch}"
 fi
 
@@ -146,7 +150,7 @@ fi
 typeset -a referenceDetails=()
 [ $sourceCommentNum -eq 0 ] || referenceDetails+=("$(plural $sourceCommentNum comment)")
 [ $sourceReviewNum -eq 0 ] || referenceDetails+=("$(plural $sourceReviewNum review)")
-printf -v reference '\n* Note: This had been originally submitted to %s#%d%s\n' "$sourceRepo" ${sourcePrIdentifier:?} "$(joinBy --prefix ', where it had received ' ' and ' "${referenceDetails[@]}")"
+printf -v reference '\n* Note: This had been originally submitted to %s#%d%s\n' "$sourceUserRepo" ${sourcePrIdentifier:?} "$(joinBy --prefix ', where it had received ' ' and ' "${referenceDetails[@]}")"
 
 targetBody="$(printf %s "$sourceBody" | translateGitHubLinks)"
 targetBody+="$reference"
@@ -158,9 +162,9 @@ gh pr create \
 	--title "$sourceTitle" \
 	--body "$targetBody" \
 	$sourceDraftFlag $sourceMaintainerCanModifyFlag \
-	--repo "$targetRepo" \
+	"${targetRemoteArgs[@]}" \
     || exit $?
 
 [ ! "$isDryRun" ] && [ "$isClose" ] || exit 0
 
-gh pr close --repo "$sourceRepo" "${sourcePrIdentifier:?}" || exit $?
+gh pr close "${sourceRemoteArgs[@]}" "${sourcePrIdentifier:?}" || exit $?

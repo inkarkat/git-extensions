@@ -1,5 +1,16 @@
 #!/bin/bash
 
+defaultGh()
+{
+    exec gh "$@"
+}
+
+remoteGh()
+{
+    GH_REPO="${userRepo:?}" \
+	exec gh "$@"
+}
+
 isUseDefaultRemote=
 defaultRemote=
 userRepo=
@@ -15,11 +26,16 @@ do
 			shift; defaultRemote="${1:?}"; shift;;
 	--repo|-R)	shift; userRepo="${1:?}"; shift;;
 	--remote)	shift; remote="${1:?}"; shift;;
+	--print-repo)	shift
+			defaultGh() { exec gh repo set-default --view; }
+			remoteGh()  { printf '%s\n' "$userRepo"; exit 0; }
+			;;
 	--)		args+=("$1"); shift; break;;
 	*)		args+=("$1"); shift;;
     esac
 done
 set -- "${args[@]}" "$@"
+
 if [ -z "$userRepo" -a -z "$remote" ]; then
     if [ -n "$defaultRemote" ]; then
 	if [ "$isDefaultRemote" ]; then
@@ -29,10 +45,10 @@ if [ -z "$userRepo" -a -z "$remote" ]; then
 	if git-existsremote "$defaultRemote"; then
 	    remote="$defaultRemote"
 	else
-	    exec gh "$@"
+	    defaultGh "$@"
 	fi
     elif [ "$isUseDefaultRemote" ]; then
-	exec gh "$@"
+	defaultGh "$@"
     else
 	remote="${1:?}"; shift
     fi
@@ -43,10 +59,9 @@ if [ -d "$userRepo" ]; then
     cd "$userRepo" || exit 2
     if [ -n "$remote" ]; then
 	userRepo="$(hub-ruserrepo "$remote")" || exit $?
-	export GH_REPO="$userRepo"
+	remoteGh "$@"
     fi
-    exec gh "$@"
+    defaultGh "$@"
 else
-    GH_REPO="$userRepo" \
-	exec gh "$@"
+    remoteGh "$@"
 fi

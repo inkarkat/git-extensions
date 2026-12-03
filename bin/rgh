@@ -1,5 +1,6 @@
 #!/bin/bash
 
+isUseDefaultRemote=
 userRepo=
 remote=
 typeset -a args=()
@@ -7,6 +8,8 @@ while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	exec gh "$@";;
+	--use-default-remote)
+			shift; isUseDefaultRemote=t;;
 	--repo|-R)	shift; userRepo="${1:?}"; shift;;
 	--remote)	shift; remote="${1:?}"; shift;;
 	--)		args+=("$1"); shift; break;;
@@ -15,6 +18,9 @@ do
 done
 set -- "${args[@]}" "$@"
 if [ -z "$userRepo" -a -z "$remote" ]; then
+    [ "$isUseDefaultRemote" ] \
+	&& exec gh "$@"
+
     remote="${1:?}"; shift
 fi
 [ -n "$userRepo" ] || userRepo="$(hub-ruserrepo "$remote")" || exit $?

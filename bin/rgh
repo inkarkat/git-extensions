@@ -39,5 +39,14 @@ if [ -z "$userRepo" -a -z "$remote" ]; then
 fi
 [ -n "$userRepo" ] || userRepo="$(hub-ruserrepo "$remote")" || exit $?
 
-GH_REPO="$userRepo" \
+if [ -d "$userRepo" ]; then
+    cd "$userRepo" || exit 2
+    if [ -n "$remote" ]; then
+	userRepo="$(hub-ruserrepo "$remote")" || exit $?
+	export GH_REPO="$userRepo"
+    fi
     exec gh "$@"
+else
+    GH_REPO="$userRepo" \
+	exec gh "$@"
+fi

@@ -4,8 +4,6 @@ readonly scriptDir="$([ "${BASH_SOURCE[0]}" ] && dirname -- "${BASH_SOURCE[0]}" 
 [ -d "$scriptDir" ] || { echo >&2 "ERROR: Cannot determine script directory!"; exit 3; }
 readonly projectDir="${scriptDir}/.."
 
-: ${HUB_AUTOLINKS_OWNER:='{owner}'}
-: ${HUB_AUTOLINKS_REPO:='{repo}'}
 : ${HUB_AUTOLINKS_DEFAULT_AUTOLINK_FILESPEC:=${projectDir}/etc/github-autolinks.tsv}
 
 LONGUSAGE=
@@ -13,27 +11,40 @@ printLongUsage()
 {
     # This is the long "man page" when launched with the help argument.
     # It is printed to stdout to allow paging with 'more'.
-    $LONGUSAGE cat <<HELPTEXT
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--remote REMOTE|-R|--repo (WORKING-COPY [--remote REMOTE])|[HOST/]OWNER/REPO] [-?|-h|--help] ...'
+    $LONGUSAGE echo
+    $LONGUSAGE cat <<HELPDESCRIPTION
 List the autolinks defined for the current GitHub repository.
-HELPTEXT
+HELPDESCRIPTION
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" 'list [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... list'
     $LONGUSAGE echo
-    $LONGUSAGE cat <<HELPTEXT
+    $LONGUSAGE cat <<HELPDESCRIPTION
 Add / update [/ delete only KEY-PREFIX(s) from] my default autolinks to the
 current GitHub repository.
 The autolinks are stored as tab-separated values (KEY-PREFIX URL-TEMPLATE); by
 default in file ${HUB_AUTOLINKS_DEFAULT_AUTOLINK_FILESPEC}
 URL-TEMPLATE must contain a <num> placeholder!
-HELPTEXT
+HELPDESCRIPTION
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" 'set [DEFAULT-AUTOLINK-FILE] [KEY-PREFIX ...]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... set [DEFAULT-AUTOLINK-FILE] [KEY-PREFIX ...]'
+    $LONGUSAGE echo
+    $LONGUSAGE cat <<HELPDESCRIPTION
+Delete the passed autolinks on the current GitHub repository.
+HELPDESCRIPTION
+    $LONGUSAGE echo
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... delete KEY-PREFIX [...]'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
-Delete the passed autolinks on the current GitHub repository.
+    --remote REMOTE	Select the repository of REMOTE (default is the
+			repository configured in gh).
+    --repo|-R WORKING-COPY
+			Select another repository in WORKING-COPY (using its
+			default remote / passed REMOTE)
+    --repo|-R [HOST/]OWNER/REPO
+			Select another repository using the [HOST/]OWNER/REPO
+			format.
 HELPTEXT
-    $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" 'delete KEY-PREFIX [...]'
 }
 printShortUsage()
 {
@@ -47,6 +58,7 @@ printUsage()
     printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
 }
 
+typeset -a remoteArgs=(--use-default-remote)
 action=usageError
 while [ $# -ne 0 ]
 do
@@ -55,6 +67,9 @@ do
 	--no-color|--color=*)
 			shift;;
 	--color)	shift; shift;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
+
 	list)		shift; action=listAutoLinks; break;;
 	set)		shift; action=setDefaultAutoLinks; break;;
 	delete)		shift; action=deleteAutoLinks; break;;
@@ -73,7 +88,7 @@ usageError()
 unset id
 apiCall()
 {
-    hub api "$@" "repos/${HUB_AUTOLINKS_OWNER}/${HUB_AUTOLINKS_REPO}/autolinks${id:+/}${id}"
+    rgh "${remoteArgs[@]}" api "$@" "repos/{owner}/{repo}/autolinks${id:+/}${id}"
 }
 
 listAutoLinks()

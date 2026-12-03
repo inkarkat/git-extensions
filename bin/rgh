@@ -1,0 +1,23 @@
+#!/bin/bash
+
+userRepo=
+remote=
+typeset -a args=()
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	exec gh "$@";;
+	--repo|-R)	shift; userRepo="${1:?}"; shift;;
+	--remote)	shift; remote="${1:?}"; shift;;
+	--)		args+=("$1"); shift; break;;
+	*)		args+=("$1"); shift;;
+    esac
+done
+set -- "${args[@]}" "$@"
+if [ -z "$userRepo" -a -z "$remote" ]; then
+    remote="${1:?}"; shift
+fi
+[ -n "$userRepo" ] || userRepo="$(hub-ruserrepo "$remote")" || exit $?
+
+GH_REPO="$userRepo" \
+    exec gh "$@"

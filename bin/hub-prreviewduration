@@ -1,8 +1,6 @@
 #!/bin/bash
 set -o pipefail
 
-: ${HUB_PRREVIEWDURATION_OWNER:='{owner}'}
-: ${HUB_PRREVIEWDURATION_REPO:='{repo}'}
 : ${HUB_PRREVIEWDURATION_COLOR_PRID='[35m'}
 : ${HUB_PRREVIEWDURATION_COLOR_REVIEWER='[32m'}
 : ${HUB_PRREVIEWDURATION_COLOR_TITLE='[0m'}
@@ -13,13 +11,15 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, they can
     # skim the long one.
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--remote REMOTE|-R|--repo (WORKING-COPY [--remote REMOTE])|[HOST/]OWNER/REPO] [-?|-h|--help] ...'
+    echo
     local outputOptions='[--sort-by-duration|--sort-by-reviewdate] [-s|--summary [--raw]]'
     local logArgs='[--reviewer=<pattern> [--reviewer ...]] [--since=<date>] [--until=<date>]'
-    printf 'Usage: %q %s %s %s\n' "$(basename "$1")" "$outputOptions" "$logArgs" '[-?|-h|--help]'
+    printf 'Usage: %q ... %s %s\n' "$(basename "$1")" "$outputOptions" "$logArgs"
     echo
-    printf 'Usage: %q %s %s | %q %s %s\n' "$(basename "$1")" '--log-only' "$logArgs" "$(basename "$1")" '--stdin' "$outputOptions"
+    printf 'Usage: %q ... %s %s | %q %s %s\n' "$(basename "$1")" '--log-only' "$logArgs" "$(basename "$1")" '--stdin' "$outputOptions"
     echo
-    printf 'Usage: %q %s %s\n' "$(basename "$1")" '--print-reviewers' "$logArgs"
+    printf 'Usage: %q ... %s %s\n' "$(basename "$1")" '--print-reviewers' "$logArgs"
 }
 printUsage()
 {
@@ -40,6 +40,14 @@ HELPDESCRIPTION
     printShortUsage "$1"
     echo
     cat <<HELPTEXT
+    --remote REMOTE	Select the repository of REMOTE (default is upstream /
+			the default repository configured in gh).
+    --repo|-R WORKING-COPY
+			Select another repository in WORKING-COPY (using its
+			default remote / passed REMOTE)
+    --repo|-R [HOST/]OWNER/REPO
+			Select another repository using the [HOST/]OWNER/REPO
+			format.
     --reviewer=<pattern>
 			Limit the reviews to those done by reviewers matching
 			the specified pattern (regular expression).
@@ -75,6 +83,7 @@ readLogs()
     action=''
     [ ${#sorter[@]} -gt 0 ] || sorter=(cat) # XXX: Need a dummy sorter to keep the pipeline intact; summarizer expects a preceding command.
 }
+typeset -a remoteArgs=(--default-remote upstream)
 preAction=
 action=generateDeltas
 isColor=t
@@ -105,6 +114,8 @@ do
 	--color=always)	colorArg=("$1"); shift; isColor=t;;
 	--color=*)	colorArg=("$1"); shift;;
 	--color)	[ "$2" = auto ] || colorArg=("$1" "$2"); case "$2" in never) isColor=;; always) isColor=t;; esac; shift; shift;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
 
 	--reviewer|--author)
 			shift; reviewers+=("${1?}"); shift;;
@@ -136,12 +147,14 @@ apiCall()
 {
     memoizeCall --for 1h --successful-only \
     	--memoize-group hub-prreviewduration \
-	--subject "$(git root)/${HUB_PRREVIEWDURATION_OWNER}/${HUB_PRREVIEWDURATION_REPO}" \
-    	-- hub api --paginate graphql \
-	    --raw-field query="
-query(\$endCursor: String) {
-    repository(owner: \"${HUB_PRREVIEWDURATION_OWNER}\", name: \"${HUB_PRREVIEWDURATION_REPO}\") {
-	pullRequests(first: 100, after: \$endCursor, states: [OPEN, CLOSED, MERGED]) {
+	--subject "$(git root)/${remoteArgs[*]}" \
+    	-- rgh "${remoteArgs[@]}" api --paginate graphql \
+	    --field owner='{owner}' \
+	    --field repo='{repo}' \
+	    --raw-field query='
+query($owner: String!, $repo: String!, $endCursor: String) {
+    repository(owner: $owner, name: $repo) {
+	pullRequests(first: 100, after: $endCursor, states: [OPEN, CLOSED, MERGED]) {
 	    nodes {
 		number
 		createdAt
@@ -174,7 +187,7 @@ query(\$endCursor: String) {
 	    }
 	}
     }
-}"
+}'
 }
 
 extractAndOrder()

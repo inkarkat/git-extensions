@@ -67,6 +67,7 @@ HELPTEXT
 HUB-HELPTEXT
 }
 
+typeset -ra LIST_PR_BRANCHES_COMMAND=(rgh --default-remote upstream pr list --json headRefName --template '{{range .}}{{.headRefName}}{{"\n"}}{{end}}')
 typeset -a prRemoteArgs=()
 listPrBranches()
 {
@@ -75,7 +76,7 @@ listPrBranches()
     [ "$isOnlyMine" ] \
 	&& typeset -a branchFilter=(-n -e "s#^$(git me-in-github):##p") \
 	|| typeset -a branchFilter=(-e 's#^[^:]\+:##')
-    rgh --default-remote upstream "${prRemoteArgs[@]}" pr list --json headRefName --template '{{range .}}{{.headRefName}}{{"\n"}}{{end}}' \
+    "${LIST_PR_BRANCHES_COMMAND[@]}" "${prRemoteArgs[@]}" \
 	| sed "${branchFilter[@]}"
 }
 isReadPrBranches=; [ "$HUB" ] || isReadPrBranches=t
@@ -125,7 +126,7 @@ do
 			    readPrBranches
 			    popd >/dev/null || exit 2
 			else
-			    readPrBranches rgh --default-remote upstream "${prRemoteArgs[@]}" --repo "${1:?}" pr list --json headRefName --template '{{range .}}{{.headRefName}}{{"\n"}}{{end}}'
+			    readPrBranches "${LIST_PR_BRANCHES_COMMAND[@]}" "${prRemoteArgs[@]}" --repo "${1:?}"
 			fi
 			shift
 			;;

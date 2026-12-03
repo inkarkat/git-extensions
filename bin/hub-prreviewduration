@@ -138,10 +138,12 @@ apiCall()
     	--memoize-group hub-prreviewduration \
 	--subject "$(git root)/${HUB_PRREVIEWDURATION_OWNER}/${HUB_PRREVIEWDURATION_REPO}" \
     	-- hub api --paginate graphql \
-	    --raw-field query="
-query(\$endCursor: String) {
-    repository(owner: \"${HUB_PRREVIEWDURATION_OWNER}\", name: \"${HUB_PRREVIEWDURATION_REPO}\") {
-	pullRequests(first: 100, after: \$endCursor, states: [OPEN, CLOSED, MERGED]) {
+	    --field owner="$HUB_PRREVIEWDURATION_OWNER" \
+	    --field repo="$HUB_PRREVIEWDURATION_REPO" \
+	    --raw-field query='
+query($owner: String!, $repo: String!, $endCursor: String) {
+    repository(owner: $owner, name: $repo) {
+	pullRequests(first: 100, after: $endCursor, states: [OPEN, CLOSED, MERGED]) {
 	    nodes {
 		number
 		createdAt
@@ -174,7 +176,7 @@ query(\$endCursor: String) {
 	    }
 	}
     }
-}"
+}'
 }
 
 extractAndOrder()

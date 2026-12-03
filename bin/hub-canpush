@@ -1,27 +1,67 @@
 #!/bin/bash
 
+printShortUsage()
+{
+    # Note: short followed by long option; if the user knows the short one, she can
+    # skim the long one.
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--remote REMOTE|-R|--repo (WORKING-COPY [--remote REMOTE])|[HOST/]OWNER/REPO] [USER] [-?|-h|--help]'
+}
 printUsage()
 {
-    cat <<HELPTEXT
-Check whether the current / passed USER is allowed to push to OWNER/REPO.
-HELPTEXT
+    # This is the short help when launched with no or incorrect arguments.
+    # It is printed to stderr to avoid accidental processing.
+    printShortUsage "$1" >&2
+    printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
+}
+printLongUsage()
+{
+    # This is the long "man page" when launched with the help argument.
+    # It is printed to stdout to allow paging with 'more'.
+    cat <<HELPDESCRIPTION
+Check whether the current / passed USER is allowed to push to upstream / the
+configured / passed repository. (Note: The current user needs push access to the
+repository in order to be able to check whether another user has push access.)
+HELPDESCRIPTION
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" 'OWNER/REPO [USER] [-?|-h|--help]'
+    printShortUsage "$1"
+    echo
+    cat <<HELPTEXT
+    --remote REMOTE	Select the repository of REMOTE (default is upstream /
+			the default repository configured in gh).
+    --repo|-R WORKING-COPY
+			Select another repository in WORKING-COPY (using its
+			default remote / passed REMOTE)
+    --repo|-R [HOST/]OWNER/REPO
+			Select another repository using the [HOST/]OWNER/REPO
+			format.
+HELPTEXT
 }
 
-case "$1" in
-    --help|-h|-\?)	shift; printUsage "$0"; exit 0;;
-esac
+typeset -a remoteArgs=(--default-remote upstream)
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
+	--no-color|--color=*)
+			shift;;
+	--color)	shift; shift;;
 
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
+	--)		shift; break;;
+	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)		break;;
+    esac
+done
 case $# in
-    1)	userRepo="${1:?}"; shift; user="$(git me-in-github)" || exit 3;;
-    2)	userRepo="${1:?}"; shift; user="${1:?}"; shift;;
+    0)	user="$(git me-in-github)" || exit 3;;
+    1)	user="${1:?}"; shift;;
     *)	printUsage "$0"; exit 2;;
 esac >&2
 
 apiCall()
 {
-    gh api "repos/${userRepo:?}/collaborators/${user:?}/permission" --jq '.user.permissions.push' \
+    rgh "${remoteArgs[@]}" api "repos/{owner}/{repo}/collaborators/${user:?}/permission" --jq '.user.permissions.push' \
 	2> >(grep --invert-match 'Must have push access to view collaborator permission' >&2)
 }
 

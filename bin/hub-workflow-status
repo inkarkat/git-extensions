@@ -21,11 +21,13 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: [HUB_WORKFLOWSTATUS_WORKFLOW_ID=WORKFLOW_ID|WORKFLOW_FILENAME] %q %s\n' "$(basename "$1")" '[--id WORKFLOW_ID|WORKFLOW_FILENAME] [-u|--user USER] [-b|--branch BRANCH|-B|--current-branch|-P|--pull-request N] [-r|--revision REVISION|-R|--current-revision] [-l|--latest] [--is STATE [--is ...] [--print-all]] [--concluded CONCLUSION [--concluded ...] [--print-all]] [--wait WHAT|-w|--wait-for-completion|-W|--wait-for-success] [-q|--quiet] [-?|-h|--help]'
+    printf 'Usage: [HUB_WORKFLOWSTATUS_WORKFLOW_ID=WORKFLOW_ID|WORKFLOW_FILENAME] %q %s\n' "$(basename "$1")" '[--remote REMOTE|-R|--repo (WORKING-COPY [--remote REMOTE])|[HOST/]OWNER/REPO] [--id WORKFLOW_ID|WORKFLOW_FILENAME] [-?|-h|--help] ...'
     echo
-    printf 'Usage: [HUB_WORKFLOWSTATUS_WORKFLOW_ID=WORKFLOW_ID|WORKFLOW_FILENAME] %q %s\n' "$(basename "$1")" '[--id WORKFLOW_ID|WORKFLOW_FILENAME] [-u|--user USER] [-b|--branch BRANCH|-B|--current-branch|-P|--pull-request N] [-r|--revision REVISION|-R|--current-revision] [-l|--latest] --browse|--url|--raw'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... [-u|--user USER] [-b|--branch BRANCH|-B|--current-branch|-P|--pull-request N] [-r|--revision REVISION|-H|--current-revision] [-l|--latest] [--is STATE [--is ...] [--print-all]] [--concluded CONCLUSION [--concluded ...] [--print-all]] [--wait WHAT|-w|--wait-for-completion|-W|--wait-for-success] [-q|--quiet] [-?|-h|--help]'
     echo
-    printf 'Usage: [HUB_WORKFLOWSTATUS_WORKFLOW_ID=WORKFLOW_ID|WORKFLOW_FILENAME] %q %s\n' "$(basename "$1")" '--has-workflow [--id WORKFLOW_ID|WORKFLOW_FILENAME]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... [-u|--user USER] [-b|--branch BRANCH|-B|--current-branch|-P|--pull-request N] [-r|--revision REVISION|-H|--current-revision] [-l|--latest] --browse|--url|--raw'
+    echo
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... --has-workflow'
 }
 printUsage()
 {
@@ -45,6 +47,14 @@ HELPDESCRIPTION
     printShortUsage "$1"
     echo
     cat <<HELPTEXT
+    --remote REMOTE	Select the repository of REMOTE (default is the
+			repository configured in gh).
+    --repo|-R WORKING-COPY
+			Select another repository in WORKING-COPY (using its
+			default remote / passed REMOTE)
+    --repo|-R [HOST/]OWNER/REPO
+			Select another repository using the [HOST/]OWNER/REPO
+			format.
     --id WORKFLOW_ID|WORKFLOW_FILENAME
 			The ID of the workflow. You can also pass the workflow
 			file name. If not specified, will use the
@@ -57,7 +67,7 @@ HELPDESCRIPTION
     --pull-request|-P N	Limit to workflows associated with pull request N.
     --revision|-r REVISION
 			Limit to workflow runs that build REVISION.
-    --current-revision|-R
+    --current-revision|-H
 			Limit to workflow runs that build the current HEAD
 			revision of the tracked remote branch.
     --latest|-l		Only print / consider the last status.
@@ -103,6 +113,7 @@ HELPTEXT
 }
 
 isColor=; [ -t 1 ] && isColor=t
+typeset -a remoteArgs=(--use-default-remote)
 isWorkflowCheck=
 workflowId="${HUB_WORKFLOWSTATUS_WORKFLOW_ID}"
 typeset -a queryArgs=()
@@ -137,6 +148,8 @@ do
 			esac
 			shift; shift
 			;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
 	--has-workflow)	shift; isWorkflowCheck=t;;
 	--id)		recursiveArgs+=("$1" "$2"); shift; workflowId="${1?}"; shift;;
 
@@ -150,7 +163,7 @@ do
 			;;
 	--pull-request|-P)
 			shift
-			rev="$(gh pr view --json headRefOid --template '{{.headRefOid}}{{"\n"}}' "${1:?}")" || exit 2
+			rev="$(rgh "${remoteArgs[@]}" pr view --json headRefOid --template '{{.headRefOid}}{{"\n"}}' "${1:?}")" || exit 2
 			queryArgs+=(--field "head_sha=$rev"); shift
 			recursiveArgs+=(--revision "$rev")	# Don't repeat the lookup on each recursive invocation.
 			;;
@@ -159,7 +172,7 @@ do
 			queryArgs+=(--field "head_sha=$commitId")
 			shift
 			;;
-	--current-revision|-R)
+	--current-revision|-H)
 			shift
 			if ! tracks="$(git-tracks --raw)"; then
 			    echo >&2 'ERROR: The current branch does not track a remote branch.'
@@ -233,7 +246,7 @@ fi
 
 apiCall()
 {
-    hub api -XGET "${queryArgs[@]}" "/repos/${HUB_WORKFLOWSTATUS_OWNER}/${HUB_WORKFLOWSTATUS_REPO}/actions/workflows/${workflowId}/runs" || exit 3
+    rgh "${remoteArgs[@]}" api --method GET "${queryArgs[@]}" "/repos/${HUB_WORKFLOWSTATUS_OWNER}/${HUB_WORKFLOWSTATUS_REPO}/actions/workflows/${workflowId}/runs" || exit 3
 }
 
 parseResponse()

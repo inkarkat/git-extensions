@@ -3,13 +3,39 @@ set -o pipefail
 
 : ${HUB_LG_NOOP_EXIT_STATUS:=0}
 
+printShortUsage()
+{
+    # Note: short followed by long option; if the user knows the short one, she can
+    # skim the long one.
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--remote REMOTE|-R|--repo (WORKING-COPY [--remote REMOTE])|[HOST/]OWNER/REPO] [--reverse] [USER:]BASE...[USER:]HEAD [-?|-h|--help]'
+}
 printUsage()
 {
-    cat <<HELPTEXT
+    # This is the short help when launched with no or incorrect arguments.
+    # It is printed to stderr to avoid accidental processing.
+    printShortUsage "$1" >&2
+    printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
+}
+printLongUsage()
+{
+    # This is the long "man page" when launched with the help argument.
+    # It is printed to stdout to allow paging with 'more'.
+    cat <<HELPDESCRIPTION
 One-line author, date, and commit summary from the GitHub compare view.
-HELPTEXT
+HELPDESCRIPTION
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-R|--repo OWNER/REPO] [--reverse] [USER:]BASE...[USER:]HEAD [-?|-h|--help]'
+    printShortUsage "$1"
+    echo
+    cat <<HELPTEXT
+    --remote REMOTE	Select the repository of REMOTE (default is the
+			repository configured in gh).
+    --repo|-R WORKING-COPY
+			Select another repository in WORKING-COPY (using its
+			default remote / passed REMOTE)
+    --repo|-R [HOST/]OWNER/REPO
+			Select another repository using the [HOST/]OWNER/REPO
+			format.
+HELPTEXT
 }
 
 : ${HUB_LG_COLOR_COMMIT='[36m'}
@@ -26,16 +52,18 @@ if [ ! -t 1 ]; then
     formatter=()
 fi
 typeset reverser=(tac)
+typeset -a remoteArgs=(--use-default-remote)
 while [ $# -ne 0 ]
 do
     case "$1" in
-	--help|-h|-\?)	shift; printUsage "$0"; exit 0;;
+	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
 	--no-color|--color=never)
 			shift; isColor=;;
 	--color=always)	shift; isColor=t;;
 	--color=*)	shift;;
 	--color)	case "$2" in never) isColor=;; always) isColor=t;; esac; shift; shift;;
-	--repo|-R)	shift; export GH_REPO="${1:?}"; shift;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
 	--reverse)	shift; reverser=();;
 	--)		allargs+=("$1"); shift; break;;
 	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
@@ -52,7 +80,7 @@ range="${1:?}"; shift
 
 apiCall()
 {
-    gh api "$@" "/repos/{owner}/{repo}/compare/${range}" \
+    rgh "${remoteArgs[@]}" api "$@" "/repos/{owner}/{repo}/compare/${range}" \
 	    --jq '.commits[] | "'"$HUB_LG_COLOR_COMMIT"'\(.sha[0:7])'"$HUB_LG_COLOR_RESET"'\t'"$HUB_LG_COLOR_AUTHOR"'(\(.commit.author.name), \(.commit.author.date))'"$HUB_LG_COLOR_RESET"'\t'"$HUB_LG_COLOR_SUBJECT"'\(.commit.message | split("\n")[0])'"$HUB_LG_COLOR_RESET"'"' \
 	    2>/dev/null
 }

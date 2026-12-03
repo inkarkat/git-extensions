@@ -1,23 +1,52 @@
 #!/bin/bash
 
+printShortUsage()
+{
+    # Note: short followed by long option; if the user knows the short one, she can
+    # skim the long one.
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--remote REMOTE|-R|--repo (WORKING-COPY [--remote REMOTE])|[HOST/]OWNER/REPO] [-b|--branch BRANCH] [-n|--new-base NEW-BASE] [-?|-h|--help]'
+}
 printUsage()
 {
-    cat <<HELPTEXT
+    # This is the short help when launched with no or incorrect arguments.
+    # It is printed to stderr to avoid accidental processing.
+    printShortUsage "$1" >&2
+    printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
+}
+printLongUsage()
+{
+    # This is the long "man page" when launched with the help argument.
+    # It is printed to stdout to allow paging with 'more'.
+    cat <<HELPDESCRIPTION
 Change the base branch of pull requests targeting the current / passed BRANCH to
 point to master / the passed NEW_BASE branch.
 Do this before integrating the current stacked branch when there are more
 outstanding stacked branches.
-HELPTEXT
+HELPDESCRIPTION
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-b|--branch BRANCH] [-n|--new-base NEW-BASE] [-?|-h|--help]'
+    printShortUsage "$1"
+    echo
+    cat <<HELPTEXT
+    --remote REMOTE	Select the repository of REMOTE (default is upstream /
+			the default repository configured in gh).
+    --repo|-R WORKING-COPY
+			Select another repository in WORKING-COPY (using its
+			default remote / passed REMOTE)
+    --repo|-R [HOST/]OWNER/REPO
+			Select another repository using the [HOST/]OWNER/REPO
+			format.
+HELPTEXT
 }
 
+typeset -a remoteArgs=()
 branch=
 newBase=
 while [ $# -ne 0 ]
 do
     case "$1" in
-	--help|-h|-\?)	shift; printUsage "$0"; exit 0;;
+	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
 	--branch|-b)	shift; branch="${1:?}"; shift;;
 	--new-base|-n)	shift; newBase="${1:?}"; shift;;
 	--)		shift; break;;
@@ -28,10 +57,10 @@ done
 [ -n "$branch" ] || branch="$(git-brname --real-branch-only)" || exit $?
 [ -n "$newBase" ] || newBase="$(git-mbr)" || exit 3
 
-readarray -t prIds < <(hub-prid --base "$branch")
+readarray -t prIds < <(hub-prid "${remoteArgs[@]}" --base "$branch")
 status=
 for prId in "${prIds[@]}"
 do
-    gh pr edit "${prId#\#}" --base "$newBase" && : ${status:=0} || status=$?
+    rgh --default-remote upstream "${remoteArgs[@]}" pr edit "${prId#\#}" --base "$newBase" && : ${status:=0} || status=$?
 done
 exit ${status:-99}

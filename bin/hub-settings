@@ -5,41 +5,54 @@ printLongUsage()
 {
     # This is the long "man page" when launched with the help argument.
     # It is printed to stdout to allow paging with 'more'.
-    $LONGUSAGE cat <<HELPTEXT
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--remote REMOTE|-R|--repo (WORKING-COPY [--remote REMOTE])|[HOST/]OWNER/REPO] [-?|-h|--help] ...'
+    $LONGUSAGE echo
+    $LONGUSAGE cat <<HELPDESCRIPTION
 List all cached GitHub settings for the current repository [in REMOTE].
-HELPTEXT
+HELPDESCRIPTION
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE|-R|--repo OWNER/REPO] list [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... list [-?|-h|--help]'
     $LONGUSAGE echo
-    $LONGUSAGE cat <<HELPTEXT
+    $LONGUSAGE cat <<HELPDESCRIPTION
 Get cached / obtain and cache GitHub SETTING-NAME for the current repository [in REMOTE].
-HELPTEXT
+HELPDESCRIPTION
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE|-R|--repo OWNER/REPO] get SETTING-NAME'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... get SETTING-NAME'
     $LONGUSAGE echo
-    $LONGUSAGE cat <<HELPTEXT
+    $LONGUSAGE cat <<HELPDESCRIPTION
 Obtain (and cache) GitHub SETTING-NAME for the current repository [in REMOTE].
-HELPTEXT
+HELPDESCRIPTION
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE|-R|--repo OWNER/REPO] obtain SETTING-NAME'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... obtain SETTING-NAME'
     $LONGUSAGE echo
-    $LONGUSAGE cat <<HELPTEXT
+    $LONGUSAGE cat <<HELPDESCRIPTION
 Set (and cache) GitHub SETTING-NAME to the current repository [in REMOTE].
-HELPTEXT
+HELPDESCRIPTION
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE|-R|--repo OWNER/REPO] set SETTING-NAME VALUE'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... set SETTING-NAME VALUE'
     $LONGUSAGE echo
-    $LONGUSAGE cat <<HELPTEXT
+    $LONGUSAGE cat <<HELPDESCRIPTION
 Update all cached GitHub settings / SETTING-NAME for the current repository [in REMOTE].
-HELPTEXT
+HELPDESCRIPTION
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE|-R|--repo OWNER/REPO] update-all|update SETTING-NAME'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... update-all|update SETTING-NAME'
+    $LONGUSAGE echo
+    $LONGUSAGE cat <<HELPDESCRIPTION
+Clear cached GitHub settings / SETTING-NAME for the current repository [in REMOTE].
+HELPDESCRIPTION
+    $LONGUSAGE echo
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... invalidate-all|invalidate SETTING-NAME'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
-Clear cached GitHub settings / SETTING-NAME for the current repository [in REMOTE].
+    --remote REMOTE	Select the repository of REMOTE (default is the
+			repository configured in gh).
+    --repo|-R WORKING-COPY
+			Select another repository in WORKING-COPY (using its
+			default remote / passed REMOTE)
+    --repo|-R [HOST/]OWNER/REPO
+			Select another repository using the [HOST/]OWNER/REPO
+			format.
 HELPTEXT
-    $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-r|--remote REMOTE|-R|--repo OWNER/REPO] invalidate-all|invalidate SETTING-NAME'
 }
 printShortUsage()
 {
@@ -53,9 +66,7 @@ printUsage()
     printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
 }
 
-owner='{owner}'
-repo='{repo}'
-remote=
+typeset -a remoteArgs=(--use-default-remote)
 typeset -a remoteRepositoryArg=()
 action=usageError
 while [ $# -ne 0 ]
@@ -65,19 +76,8 @@ do
 	--no-color|--color=*)
 			shift;;
 	--color)	shift; shift;;
-	--remote|-r)	shift
-			remote="${1:?}"; shift
-			remoteUrl=$(git-remote-url "$remote") \
-			    && remoteRepositoryArg=("$(hub-userrepo "$remoteUrl")") \
-			    || exit $?
-			owner="${remoteRepositoryArg[0]%%/*}"
-			repo="${remoteRepositoryArg[0]#*/}"
-			;;
-	--repo|-R)	shift
-			owner="${1%%/*}"
-			repo="${1#*/}"
-			shift
-			;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
 	list)		shift; action=listSettings; break;;
 	get)		shift; action=getSetting; break;;
 	obtain)		shift; action=obtainSetting; break;;
@@ -107,7 +107,7 @@ database()
 
 apiCall()
 {
-    gh api "$@" "repos/${owner}/${repo}"
+    rgh "${remoteArgs[@]}" api "$@" "repos/{owner}/{repo}"
 }
 
 toUnderScoreNotation()
@@ -133,8 +133,8 @@ querySetting()
 
     # XXX: gh only supports some repo settings; everything else has to be
     # queried via the REST API.
-    if gh repo view --json 2>&1 | grep --quiet --fixed-strings --line-regexp "  $settingName"; then
-	gh repo view --json "$settingName" --template "{{.$settingName}}" "${remoteRepositoryArg[@]}"
+    if rgh "${remoteArgs[@]}" repo view --json 2>&1 | grep --quiet --fixed-strings --line-regexp "  $settingName"; then
+	rgh "${remoteArgs[@]}" view --json "$settingName" --template "{{.$settingName}}" "${remoteRepositoryArg[@]}"
     else
 	# The REST API uses underscore_notation, whereas the JSON query uses
 	# camelCase.

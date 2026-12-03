@@ -18,7 +18,7 @@ HELPTEXT
 }
 
 remote="$(git-trackedremote 2>/dev/null)" || remote='origin'
-typeset -a repoArgs=()
+typeset -a remoteArgs=(--default-remote upstream)
 base="$(git-mbr)" || exit $?
 head=
 typeset -a args=()
@@ -27,7 +27,8 @@ while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-\?)	shift; printUsage "$0"; exit 0;;
-	--repo|-R)	repoArgs+=("$1" "${2:?}"); shift; shift;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
 	--base|-b)	shift; base="${1:?}"; shift;;
 	--head|-h)	shift; git-equals "${1:?}" HEAD || head="$1"; shift;;
 	--for)		subdoArgs+=("$1"); shift
@@ -118,15 +119,16 @@ case $status in
     *)	    exit $status;;
 esac
 
-quotedRepoArgs=; [ ${#repoArgs[@]} -eq 0 -a -z "$head" ] || printf -v quotedRepoArgs ' %q' "${repoArgs[@]}" "${head:-$(git-brname --real-branch-only)}"
+printf -v quotedHead ' %q' "${head:-$(git-brname --real-branch-only)}"
+quotedRemoteArgs=; [ ${#remoteArgs[@]} -eq 0 ] || printf -v quotedRemoteArgs ' %q'
 goToSuperproject
 gitDir="$(git rev-parse --git-dir 2>/dev/null)"
 TMPDIR="$gitDir" exec tempedit \
     --basename PULLREQ_EDITMSG \
     --sink-exec sed -e 1d -e '2{/^$/d}' -- {} \; \
-    --sink-exec gh pr edit --body-file - \; \
+    --sink-exec rgh "${remoteArgs[@]}" pr edit --body-file - \; \
     -- withSeparator \
-	--command 'gh pr view --json title --template "{{.title}} (← do not edit here)"'"$quotedRepoArgs" \
+	--command "rgh${quotedRemoteArgs}"' pr view --json title --template "{{.title}} (← do not edit here)"'"$quotedHead" \
 	--command "git-subchanges ${remote}/${base}..${head} --no-color --include-pull-requests --qualified-with-userrepo --as markdown" \
-	--command 'gh pr view --json body --template "{{.body}}"'"$quotedRepoArgs" \
+	--command "rgh${quotedRemoteArgs}"' pr view --json body --template "{{.body}}"'"$quotedHead" \
 

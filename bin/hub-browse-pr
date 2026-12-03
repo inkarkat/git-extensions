@@ -5,7 +5,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-R|--repo [HOST/]OWNER/REPO] [-l|--list|-u|--url] [--containing <commit> [--containing ...]] [TITLE-GLOB|<commit> [...]] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--remote REMOTE|-R|--repo (WORKING-COPY [--remote REMOTE])|[HOST/]OWNER/REPO] [-l|--list|-u|--url] [--containing <commit> [--containing ...]] [TITLE-GLOB|<commit> [...]] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -29,6 +29,11 @@ HELPDESCRIPTION
     printShortUsage "$1"
     echo
     cat <<HELPTEXT
+    --remote REMOTE	Select the repository of REMOTE (default is upstream /
+			the default repository configured in gh).
+    --repo|-R WORKING-COPY
+			Select another repository in WORKING-COPY (using its
+			default remote / passed REMOTE)
     --repo|-R [HOST/]OWNER/REPO
 			Select another repository using the [HOST/]OWNER/REPO
 			format.
@@ -41,7 +46,7 @@ HELPTEXT
 }
 
 typeset -A commitIdLists=()
-typeset -a repoArgs=()
+typeset -a remoteArgs=(--default-remote upstream)
 action=browse
 while [ $# -ne 0 ]
 do
@@ -50,7 +55,8 @@ do
 	--no-color|--color=*)
 			shift;;
 	--color)	shift; shift;;
-	--repo|-R)	repoArgs+=("$1" "${2:?}"); shift; shift;;
+	--remote|--repo|-R)
+			remoteArgs+=("$1" "${2:?}"); shift; shift;;
 	--list|-l)	shift; action=list;;
 	--url|-u)	shift; action=printUrls;;
 	--containing)	shift
@@ -102,7 +108,7 @@ do
 	urls+=("$prUrl")
 	titles+=("$prTitle")
     fi
-done < <(gh pr list --state all --json headRefOid,url,title --template '{{range .}}{{.headRefOid}}{{"\t"}}{{.url}}{{"\t"}}{{.title}}{{"\n"}}{{end}}' "${repoArgs[@]}")
+done < <(rgh "${remoteArgs[@]}" pr list --state all --json headRefOid,url,title --template '{{range .}}{{.headRefOid}}{{"\t"}}{{.url}}{{"\t"}}{{.title}}{{"\n"}}{{end}}')
 
 # Check head commits after all are known and in the (ascending) order of merge commits.
 for commitIdList in "${!commitIdLists[@]}"

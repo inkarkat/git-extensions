@@ -1,16 +1,26 @@
 #!/bin/bash
 shopt -qs extglob
 
+# aliases already pass SIMPLECOMMAND but the user may not just supply arguments
+# to SIMPLECOMMAND, but also [stackedbr]refdo arguments or stackedbranches
+# arguments.
+# For those to be properly parsed, we need to move the to before SIMPLECOMMAND.
 typeset -a stackedbrrefdoArgs=()
 typeset -a otherArgs=()
 while [ $# -ne 0 ]
 do
     case "$1" in
-	-+([?hSqiXy]))	stackedbrrefdoArgs+=("$1"); shift;;
-	--@(help|exclude-base|reverse|quiet|no-pager|no-header|interactive|separate-errors|no-git-color|single-success|status-99-is-noop|abort-on-failure|interrupt-on-failure|continue|abort|stashed|detach|submodules|queried-submodules|submodules-recursive|not))
+	-+([?hiX]))	refdoArgs+=("$1"); shift;;
+	--@(help|no-pager|no-header|interactive|separate-errors|no-git-color|single-success|status-99-is-noop|abort-on-failure|not))
+			refdoArgs+=("$1"); shift;;
+	-[P])		refdoArgs+=("$1" "$2"); shift; shift;;
+	--@(progress|abort-on|interrupt-on|predicate-command))
+			refdoArgs+=("$1" "$2"); shift; shift;;
+
+	--@(exclude-base|reverse))
 			stackedbrrefdoArgs+=("$1"); shift;;
-	-[LP])		stackedbrrefdoArgs+=("$1" "$2"); shift; shift;;
-	--@(start-branch|progress|abort-on|interrupt-on|max-branches|predicate-command))
+	-[S])		stackedbrrefdoArgs+=("$1" "$2"); shift; shift;;
+	--@(start-branch))
 			stackedbrrefdoArgs+=("$1" "$2"); shift; shift;;
 	--branch|-b)	if [ "$2" = '{}' ]; then
 			    otherArgs+=("$1" "${2:?}")
@@ -19,8 +29,9 @@ do
 			fi
 			shift; shift
 			;;
+
 	--)		otherArgs+=("$1"); shift; break;;
 	*)		otherArgs+=("$1"); shift;;
     esac
 done
-exec git-stackedbrrefdo "${stackedbrrefdoArgs[@]}" "${otherArgs[@]}" "$@"
+exec git-stackedbrrefdo "${refdoArgs[@]}" "${stackedbrrefdoArgs[@]}" "${otherArgs[@]}" "$@"

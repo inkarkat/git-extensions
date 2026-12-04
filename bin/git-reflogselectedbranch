@@ -1,5 +1,10 @@
 #!/bin/bash
 
+filterAge()
+{
+    datediff --field-separator $'\t' "$@"
+}
+
 printUsage()
 {
     cat <<HELPTEXT
@@ -7,7 +12,7 @@ Show the reflog for branch [matching <glob>] that is interactively selected from
 existing branches.
 HELPTEXT
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[<reflog-args> ...] [-- <branch-glob> ...] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[<reflog-args> ...] [$(filterAge --get-short-usage filter 2>/dev/null)] [-- <branch-glob> ...] [-?|-h|--help]"
 }
 
 typeset -a reflogArgs=()
@@ -21,9 +26,16 @@ do
 	--color)	shift; shift;;
 	--sort)		branchArgs+=("$1" "$2"); shift; shift;;
 	--sort=*)	branchArgs+=("$1"); shift;;
-	-n|--newer|-o|--older|-lt|-le|-eq|-ne|-ge|-gt)
-			branchArgs+=("$1" "$2"); shift; shift;;
 	--)		break;;
+	-*)		if argCount=$(filterAge --understand-for filter --understands "$@"); then
+			    branchArgs+=("${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    reflogArgs+=("$1"); shift
+			fi
+			;;
 	*)		reflogArgs+=("$1"); shift;;
     esac
 done

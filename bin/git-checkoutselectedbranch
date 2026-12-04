@@ -2,6 +2,11 @@
 
 : ${GIT_CHECKOUTSELECTEDBRANCH_CHECKOUT_COMMAND:=checkout}
 
+filterAge()
+{
+    datediff --field-separator $'\t' "$@"
+}
+
 printUsage()
 {
     cat <<HELPTEXT
@@ -9,7 +14,7 @@ Switch to the branch [matching <glob>] that is interactively selected from
 existing branches.
 HELPTEXT
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" "[<${GIT_CHECKOUTSELECTEDBRANCH_CHECKOUT_COMMAND}-args> ...] [-n|--newer|-o|--older|-lt|-le|-eq|-ne|-ge|-gt AGE[SUFFIX]] [--sort <key> [--sort ...]] [-- <branch-glob> ...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[<${GIT_CHECKOUTSELECTEDBRANCH_CHECKOUT_COMMAND}-args> ...] [$(filterAge --get-short-usage filter 2>/dev/null)] [--sort <key> [--sort ...]] [-- <branch-glob> ...] [-?|-h|--help]"
 }
 
 typeset -a checkoutArgs=()
@@ -23,9 +28,16 @@ do
 	--color)	shift; shift;;
 	--sort)		branchArgs+=("$1" "$2"); shift; shift;;
 	--sort=*)	branchArgs+=("$1"); shift;;
-	-n|--newer|-o|--older|-lt|-le|-eq|-ne|-ge|-gt)
-			branchArgs+=("$1" "$2"); shift; shift;;
 	--)		break;;
+	-*)		if argCount=$(filterAge --understand-for filter --understands "$@"); then
+			    branchArgs+=("${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    checkoutArgs+=("$1"); shift
+			fi
+			;;
 	*)		checkoutArgs+=("$1"); shift;;
     esac
 done

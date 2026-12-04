@@ -1,5 +1,10 @@
 #!/bin/bash
 
+filterAge()
+{
+    datediff --field-separator $'\t' "$@"
+}
+
 printUsage()
 {
     cat <<HELPTEXT
@@ -9,7 +14,7 @@ HELPTEXT
     echo
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "${remote:-REMOTE} [--bare|-l|--long] [-b|--base <branch>] [-n|--newer|-o|--older|-lt|-le|-eq|-ne|-ge|-gt AGE[SUFFIX]] [--] [<branch-glob> ...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "${remote:-REMOTE} [--bare|-l|--long] [-b|--base <branch>] [$(filterAge --get-short-usage filter 2>/dev/null)] [--] [<branch-glob> ...] [-?|-h|--help]"
 }
 
 case "$1" in
@@ -28,8 +33,16 @@ do
 	--help|-h|-\?)	shift; printUsage "$0"; exit 0;;
 	--bare|-l|--long)
 			brcArgs+=("$1"); shift;;
-	--base|-b|-n|--newer|-o|--older|-lt|-le|-eq|-ne|-ge|-gt)
-			brcArgs+=("$1" "$2"); shift; shift;;
+	--base|-b)	brcArgs+=("$1" "$2"); shift; shift;;
+	-*)		if argCount=$(filterAge --understand-for filter --understands "$@"); then
+			    brcArgs+=("${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			fi
+			;;
 	*)		break;;
     esac
 done

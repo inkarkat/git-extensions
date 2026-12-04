@@ -2,11 +2,16 @@
 set -o pipefail
 shopt -qs extglob
 
+filterAge()
+{
+    datediff --field-separator $'\t' "$@"
+}
+
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--include-current] [--include-master] [--include-base] [--include-all] [-n|--newer|-o|--older|-lt|-le|-eq|-ne|-ge|-gt AGE[SUFFIX]] [--] [<branch-glob> ...] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[--include-current] [--include-master] [--include-base] [--include-all] [$(filterAge --get-short-usage filter 2>/dev/null)] [--] [<branch-glob> ...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -27,11 +32,8 @@ HELPDESCRIPTION
     echo
     printShortUsage "$1"
     echo
+    filterAge --get-long-usage filter 'branches' 2>/dev/null
     cat <<HELPTEXT
-    -n|--newer|-o|--older|-lt|-le|-eq|-ne|-ge|-gt AGE[SUFFIX]
-			Only print those branches that match the age comparison.
-SUFFIX may be 's' for seconds (the default), 'm' for minutes, 'h' for hours, 'd'
-for days, 'w' for weeks, 'mo' for months, 'y' for years, 'g' for generations.
     <branch-glob>	Only consider branches that match <branch-glob>.
 HELPTEXT
 }
@@ -46,10 +48,16 @@ do
 			shift;;
 	--color)	shift; shift;;
 	--include-*)	branchFilters+=("$1"); shift;;
-	-n|--newer|-o|--older|-lt|-le|-eq|-ne|-ge|-gt)
-			ageArgs+=("$1" "${2:?}"); shift; shift;;
 	--)		shift; break;;
-	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	-*)		if argCount=$(filterAge --understand-for filter --understands "$@"); then
+			    ageArgs+=("${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			fi
+			;;
 	*)		break;;
     esac
 done

@@ -148,7 +148,7 @@ Supports the following special commands and options:
     --wips [(+|-)CHECK [(+|-)...]]
 			    Also available as a standalone predicate (to combine
 			    with other COMMAND(s)).
-    fetchdate [--absolute|-a|--epoch] [-n|--newer|-o|--older|-lt|-le|-eq|-ne|-ge|-gt AGE[SUFFIX]]
+    fetchdate [--absolute|-a|--epoch] $(datediff --get-short-usage 2>/dev/null) [[-r|--remote] REMOTE [...]]
 			    Show when (any) remote was last fetched if it
 			    matches the condition. Allows to identify repos in
 			    need of an update.

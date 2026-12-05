@@ -7,11 +7,23 @@ filterAge()
     datediff --field-separator $'\t' "$@"
 }
 
+readonly generalArgs="[--include-current] [--include-master] [--include-base] [--include-all] [--sort <key> [--sort ...]] [$(filterAge --get-short-usage filter 2>/dev/null)] [--glob BRANCH-GLOB [--glob ...]]"
+getShortUsage()
+{
+    printf %s "$generalArgs"
+}
+getLongUsage()
+{
+    cat <<HELPTEXT
+    --glob BRANCH-GLOB	Only consider branches that match BRANCH-GLOB(s).
+HELPTEXT
+    filterAge --get-long-usage filter 'branches' 'consider' 2>/dev/null
+}
 printShortUsage()
 {
-    # Note: short followed by long option; if the user knows the short one, she can
+    # Note: short followed by long option; if the user knows the short one, they can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "[--include-current] [--include-master] [--include-base] [--include-all] [$(filterAge --get-short-usage filter 2>/dev/null)] [--sort <key> [--sort ...]] [--] [<branch-glob> ...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "${generalArgs} [--] [BRANCH-GLOB ...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -22,22 +34,18 @@ printUsage()
 }
 printLongUsage()
 {
-    # This is the long "man page" when launched with the help argument.
-    # It is printed to stdout to allow paging with 'more'.
     cat <<HELPDESCRIPTION
 List all local (ordered by last commit age (descending, starting with branches
 that haven't been updated recently)) (except for the current branch and master
-(and base branch if defined)).
+(and base branch if defined)) [matching BRANCH-GLOB(s)].
 HELPDESCRIPTION
     echo
     printShortUsage "$1"
     echo
-    filterAge --get-long-usage filter 'branches' 2>/dev/null
-    cat <<HELPTEXT
-    <branch-glob>	Only consider branches that match <branch-glob>.
-HELPTEXT
+    getLongUsage
 }
 
+typeset -a branchGlobs=()
 typeset -a sortArgs=()
 typeset -a branchFilters=()
 typeset -a filterAction=()
@@ -48,11 +56,17 @@ do
 	--no-color|--color=*)
 			shift;;
 	--color)	shift; shift;;
+	--get-short-usage)
+			shift; getShortUsage "$@"; exit $?;;
+	--get-long-usage)
+			shift; getLongUsage "$@"; exit $?;;
+
 	--@(merged|no-merged|contains|no-contains|points-at|sort))
 			branchArgs+=("$1" "$2"); shift; shift;;
 	--@(merged|no-merged|contains|no-contains|points-at|sort)=*)
 			branchArgs+=("$1"); shift;;
 	--include-*)	branchFilters+=("$1"); shift;;
+	--glob)		shift; branchGlobs+=("${1:?}"); shift;;
 	--sort)		sortArgs+=("$1" "$2"); shift; shift;;
 	--sort=*)	sortArgs+=("$1"); shift;;
 	--)		shift; break;;
@@ -102,6 +116,6 @@ getBranchRecords()
     fi
 }
 
-getBranchRecords "$@" \
+getBranchRecords "${branchGlobs[@]}" "$@" \
     | "${filterAction[@]}" \
     | git-filter-out-persistent-branches "${branchFilters[@]}"

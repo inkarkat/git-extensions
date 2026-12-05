@@ -10,7 +10,7 @@ shopt -qs extglob nullglob
 : ${GIT_REFDO_FROM_MARKER='{}'}
 fromMarker="$GIT_REFDO_FROM_MARKER"; unset GIT_REFDO_FROM_MARKER
 : ${GIT_REFDO_SOURCE_COMMAND:=}
-: ${GIT_REFDO_SOURCE_SORTED:=}
+: ${GIT_REFDO_SOURCE_SORTED:=}	# Flag that passed revisions need to be sorted through $GIT_REFDO_SOURCE_COMMAND.
 : ${GIT_REFDO_COMMANDNAME:=$(basename -- "$0")}
 : ${GIT_REFDO_WHAT:=revisions}
 : ${GIT_REFDO_WHAT_ARG:=revisions}
@@ -23,7 +23,8 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s%s %s\n' "$GIT_REFDO_COMMANDNAME" '[--no-pager] [--no-header]' "${hasProgressNotification:+ [--progress SINK]}" "[-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS]${GIT_REFDO_ADDITIONAL_ARGS:+ }${GIT_REFDO_ADDITIONAL_ARGS} [-L N|--max-${GIT_REFDO_WHAT_ARG} N] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_REFDOCORE_EXEC_END}] [-c|--command \"COMMANDLINE\" [-c ...]] [[--] SIMPLECOMMAND [...]] [-?|-h|--help]"
+    local sourceUsage; [ -n "$GIT_REFDO_SOURCE_COMMAND" ] && sourceUsage="$(eval "$GIT_REFDO_SOURCE_COMMAND" --get-short-usage 2>/dev/null)"
+    printf 'Usage: %q %s\n' "$GIT_REFDO_COMMANDNAME" "${sourceUsage}${sourceUsage:+ }[--no-pager] [--no-header]${hasProgressNotification:+ [--progress SINK]} [-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS]${GIT_REFDO_ADDITIONAL_ARGS:+ }${GIT_REFDO_ADDITIONAL_ARGS} [-L N|--max-${GIT_REFDO_WHAT_ARG} N] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_REFDOCORE_EXEC_END}] [-c|--command \"COMMANDLINE\" [-c ...]] [[--] SIMPLECOMMAND [...]] [-?|-h|--help]"
     echo
     printf 'Usage: %q %s%s %s\n' "$GIT_REFDO_COMMANDNAME" "--${GIT_REFDO_WHAT_ARG} R1 [...] ${GIT_REFDO_REVISIONS_END} ..."
     if [ -z "$GIT_REFDO_SOURCE_COMMAND" ]; then
@@ -46,20 +47,21 @@ printLongUsage()
 Iterate over all / the last N ${GIT_REFDO_WHAT}${GIT_REFDO_WHAT_DETAILS:+ }${GIT_REFDO_WHAT_DETAILS} one by one
 and execute "git SIMPLECOMMAND" and/or COMMANDLINE for each${revisionMarker:+, replacing $revisionMarker
 with its name.}
+COMMAND execution puts a header line (unless --no-header) that contains the
+current ${GIT_REFDO_WHAT} before the command output.
 HELPDESCRIPTION
     echo
     printShortUsage "$1"
     echo
+    [ -z "$GIT_REFDO_SOURCE_COMMAND" ] || eval "$GIT_REFDO_SOURCE_COMMAND" --get-long-usage 2>/dev/null
     cat <<HELPTEXT
-COMMAND execution puts a header line (unless --no-header) that contains the
-current ${GIT_REFDO_WHAT} before the command output.
     --no-pager		Do not page the output (so contents will scroll out of
 			view if there's too much output).
     --no-header		Do not output the header line before command output (and
 			no separating empty line after it).${hasProgressNotification:+
-    --progress SINK	Report the current ${GIT_REFDO_WHAT} (and count + percentage)
-			through one of the SINKs of the progressNotification
-			command.}
+    --progress SINK	Report the current ${GIT_REFDO_WHAT}
+			(and count + percentage) through one of the SINKs of the
+			progressNotification command.}
     --interactive|-i	For use with interactive COMMANDs that query the user or
 			open an editor; combination of --no-pager --no-header${hasProgressNotification:+
 			and --progress addendum}.
@@ -86,16 +88,17 @@ current ${GIT_REFDO_WHAT} before the command output.
 			Skip ${GIT_REFDO_WHAT} where CMD fails.${revisionMarker:+ The string $revisionMarker
 			is replaced with the current ${GIT_REFDO_WHAT} name.}
     --predicate-exec CMD [...] ${GIT_REFDOCORE_EXEC_END}
-			Skip ${GIT_REFDO_WHAT} where CMD fails; all following arguments
-			are taken to be arguments to the CMD until an argument
-			consisting of '${GIT_REFDOCORE_EXEC_END}' is encountered. ${revisionMarker:+ The string $revisionMarker
-			is replaced with the current ${GIT_REFDO_WHAT} name.}
+			Skip ${GIT_REFDO_WHAT} where CMD fails;
+			all following arguments are taken to be arguments to the
+			CMD until an argument consisting of '${GIT_REFDOCORE_EXEC_END}' is encountered.${revisionMarker:+
+			The string $revisionMarker is replaced with the current of the
+			${GIT_REFDO_WHAT} name.}
     --not		Invert the predicate so that ${GIT_REFDO_WHAT} are
 			skipped where CMD succeeds.
     --command|-c CMD	Execute the passed command line. When this is a simple
 			Git command, it can also be passed as such:
 			    $(basename "$1") [...] [--] SIMPLECOMMAND${revisionMarker:+
-			The string $revisionMarker is replaced with the current
+			The string $revisionMarker is replaced with the current of the
 			${GIT_REFDO_WHAT} name.}
     --${GIT_REFDO_WHAT_ARG} R1 [...] $GIT_REFDO_REVISIONS_END
 			Only iterate over the following ${GIT_REFDO_WHAT}; i.e. all
@@ -163,14 +166,6 @@ do
 	--no-git-color)	    shift; isGitColor=;;
 	--no-color|--color=*)	colorArg=("$1"); shift;;
 	--color)		colorArg=("$1" "$2"); shift; shift;;
-	-+([${GIT_REFDO_SHORT_OPTIONS:-[]}]))
-			    gitSourceCommandArgs+=("$1"); shift;;
-	--@(${GIT_REFDO_LONG_OPTIONS:-[]}))
-			    gitSourceCommandArgs+=("$1"); shift;;
-	-[${GIT_REFDO_SHORT_PARAMS:-[]}])
-			    gitSourceCommandArgs+=("$1" "$2"); shift; shift;;
-	--@(${GIT_REFDO_LONG_PARAMS:-[]}))
-			    gitSourceCommandArgs+=("$1" "$2"); shift; shift;;
 	--${GIT_REFDO_WHAT_ARG})
 			    shift
 			    while [ $# -gt 0 -a "$1" != "$GIT_REFDO_REVISIONS_END" ]
@@ -226,7 +221,15 @@ do
 			;;
 	-)		shift; readarray -O ${#sourceRevisions[@]} -t sourceRevisions;;
 	--)		shift; break;;
-	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	-*)		if [ -n "$GIT_REFDO_SOURCE_COMMAND" ] && argCount=$(eval "$GIT_REFDO_SOURCE_COMMAND" '--understands "$@"'); then
+			    gitSourceCommandArgs+=("${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			fi
+			;;
 	*)		break;;
     esac
 done
@@ -289,6 +292,8 @@ if [ ${#sourceRevisions[@]} -gt 0 ] && [ ! "$GIT_REFDO_SOURCE_SORTED" ]; then
     revisions=("${sourceRevisions[@]}")
 elif [ -n "$GIT_REFDO_SOURCE_COMMAND" ]; then
     readarray -t revisions < <(eval "$GIT_REFDO_SOURCE_COMMAND" '"${gitSourceCommandArgs[@]}" "${sourceRevisions[@]}"')
+elif [ "$GIT_REFDO_SOURCE_SORTED" ]; then
+    echo >&2 'ASSERT: GIT_REFDO_SOURCE_COMMAND must be supplied when GIT_REFDO_SOURCE_SORTED is set.'; exit 3
 fi
 if [ ${#revisions[@]} -eq 0 ]; then
     if [ -z "$GIT_REFDO_SOURCE_COMMAND" -a -z "$gitFromCommand" ]; then

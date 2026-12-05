@@ -13,11 +13,26 @@ filterBranches()
 	| filterAge --filter "$@"
 }
 
+readonly generalArgs="[--sort [-]<key> [--sort ...]] [$(filterAge --get-short-usage filter 2>/dev/null)] [--glob BRANCH-GLOB [--glob ...]]"
+getShortUsage()
+{
+    printf %s "$generalArgs"
+}
+getLongUsage()
+{
+    cat <<HELPTEXT
+    --sort [-]<key>	Sort based on <key>; cp. git-for-each-ref. Prefix - to
+			sort in descending order. The last key becomes the
+			primary key.
+    --glob BRANCH-GLOB	Only consider branches that match BRANCH-GLOB(s).
+HELPTEXT
+    filterAge --get-long-usage filter 'branches' 'consider' 2>/dev/null
+}
 printShortUsage()
 {
-    # Note: short followed by long option; if the user knows the short one, she can
+    # Note: short followed by long option; if the user knows the short one, they can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "${remote:-REMOTE|''} [$(filterAge --get-short-usage filter 2>/dev/null)] [--sort <key> [--sort ...]] [--] [<branch-glob> ...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "${remote:-REMOTE|''} ${generalArgs} [--] [BRANCH-GLOB ...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -28,18 +43,13 @@ printUsage()
 }
 printLongUsage()
 {
-    # This is the long "man page" when launched with the help argument.
-    # It is printed to stdout to allow paging with 'more'.
     cat <<HELPDESCRIPTION
-List all branches in ${remote:-REMOTE / all remotes} [matching <branch-glob>].
+List all branches in ${remote:-REMOTE / all remotes} [matching BRANCH-GLOB(s)].
 HELPDESCRIPTION
     echo
     printShortUsage "$1"
     echo
-    filterAge --get-long-usage filter 'branches' 2>/dev/null
-    cat <<HELPTEXT
-    <branch-glob>	Only consider branches that match <branch-glob>.
-HELPTEXT
+    getLongUsage
 }
 
 case "$1" in
@@ -53,40 +63,63 @@ if [ $# -eq 0 ]; then
     echo >&2 'ERROR: Must pass REMOTE.'
     exit 2
 fi
-remote="${1:?}"; shift
+remote="${1?}"; shift
 
+typeset -a branchGlobs=()
 typeset -a branchArgs=()
 typeset -a filterAction=()
+option() { :; }
+parameter() { :; }
+parameterToSep() { :; }
+argCount() { :; }
+endOfOptionsAndParameters() { :; }
+noUnderstand() { :; }
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
 	--no-color|--color=*)
-			shift;;
-	--color)	shift; shift;;
+			shift; noUnderstand;;
+	--color)	shift; shift; noUnderstand;;
+	--get-short-usage)
+			shift; getShortUsage "$@"; exit $?;;
+	--get-long-usage)
+			shift; getLongUsage "$@"; exit $?;;
+	--understands)	shift
+			option() { printf 1; exit 0; }
+			parameter() { printf 2; exit 0; }
+			parameterToSep() { argCount "$@"; }
+			argCount() { local argCount="${1:?}"; printf $argCount; exit 0; }
+			endOfOptionsAndParameters() { exit 99; }
+			noUnderstand() { exit 1; }
+			;;
+
 	--@(merged|no-merged|contains|no-contains|points-at|sort))
-			branchArgs+=("$1" "$2"); shift; shift;;
+			branchArgs+=("$1" "$2"); shift; shift; parameter;;
 	--@(merged|no-merged|contains|no-contains|points-at|sort)=*)
-			branchArgs+=("$1"); shift;;
-	--)		shift; break;;
+			branchArgs+=("$1"); shift; option;;
+	--glob)		shift; branchGlobs+=("${1:?}"); shift; parameter;;
+	--)		endOfOptionsAndParameters; shift; break;;
 	-*)		if argCount=$(filterAge --understand-for filter --understands "$@"); then
 			    filterAction=(filterBranches "${@:1:argCount}")
 			    shift $argCount
+			    argCount $argCount
 			elif [ $? -eq 2 ]; then
 			    exit 2
 			else
-			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			    noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
 			fi
 			;;
-	*)		break;;
+	*)		endOfOptionsAndParameters; break;;
     esac
 done
-[ $# -gt 0 ] || set -- '*'
+branchGlobs+=("$@")
+[ ${#branchGlobs[@]} -gt 0 ] || branchGlobs+=('*')
 
 remoteBranchQuery()
 {
     git branch "${branchArgs[@]}" --remotes --list --format '%(refname:lstrip=2)' "${@/#/${remote}${remote:+/}}" \
 	| sed -e "/^${remote:-[^/]\\+}\/HEAD$/d"
 }
-eval 'remoteBranchQuery "$@"' \
+eval 'remoteBranchQuery "${branchGlobs[@]}"' \
     "${filterAction:+|}" '"${filterAction[@]}"'

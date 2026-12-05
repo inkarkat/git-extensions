@@ -30,7 +30,7 @@ esac
 aggregateWithRangeCommand()
 {
     local gitCommand="${1:?}"; shift
-    $EXEC git-"${scopeCommand[@]}" "${argsForLogScopeCommands[@]}" -2 "$gitCommand" RANGE "$@"
+    $EXEC git-"${scopeCommand[@]}" "${argsForLogScopeCommands[@]}" -2 "$gitCommand" RANGE \; "$@"
 }
 
 withAggregateSelectedFiles()
@@ -75,7 +75,7 @@ withAggregateCommitWithLastArg()
 othersCommand()
 {
     typeset -a inversionArg=(); [[ "$gitCommand" =~ exceptby$ ]] && inversionArg=(--invert-authors)
-    $EXEC git-dashdash-default-command --with-files : authors-command "${inversionArg[@]}" --keep-position "${scopeCommand[@]}" "${argsForLogScopeCommands[@]}" "${scopeCommandLastArgs[@]}"  -3 "${gitCommand%%?(except)by}" AUTHORS RANGE : "$@"
+    $EXEC git-dashdash-default-command --with-files : authors-command "${inversionArg[@]}" --keep-position "${scopeCommand[@]}" "${argsForLogScopeCommands[@]}" "${scopeCommandLastArgs[@]}" -3 "${gitCommand%%?(except)by}" AUTHORS RANGE : \; "$@"
 }
 
 : ${EXEC:=exec}
@@ -110,7 +110,7 @@ case "$gitCommand" in
 	if [ -n "$scopeInoutNote" ]; then
 	    $EXEC echo "Note: ${gitCommand} ${scopeInoutNote}"
 	else
-	    $EXEC git-"${scopeCommand[@]}" "${argsForLogScopeCommands[@]}" --with-range ' ' --reverse -3 "$gitCommand" RANGE "$@"
+	    $EXEC git-"${scopeCommand[@]}" "${argsForLogScopeCommands[@]}" --with-range ' ' --reverse -2 "$gitCommand" RANGE \; "$@"
 	fi
 	;;
 
@@ -161,22 +161,22 @@ bisecthere\
 	withAggregateCommitWithLastArg "log${gitCommand#wipe}" wipe "$@";;
 
     base)
-	$EXEC git-"${scopeCommand[@]}" --no-git-color --no-range -3 name-rev --name-only RANGE "$@";;
+	$EXEC git-"${scopeCommand[@]}" --no-range -3 name-rev --name-only RANGE \; --no-git-color "$@";;
     baselg)
-	$EXEC git-"${scopeCommand[@]}" --no-range -2 lg1 RANGE "$@";;
+	$EXEC git-"${scopeCommand[@]}" --no-range -2 lg1 RANGE \; "$@";;
     bases)
-	$EXEC git-"${scopeCommand[@]}" --no-range -2 show RANGE "$@";;
+	$EXEC git-"${scopeCommand[@]}" --no-range -2 show RANGE \; "$@";;
     pred)
-	$EXEC git-"${scopeCommand[@]}" --no-git-color --no-range --one-more -3 name-rev --name-only RANGE "$@";;
+	$EXEC git-"${scopeCommand[@]}" --no-range --one-more -3 name-rev --name-only RANGE \; --no-git-color "$@";;
     predlg)
-	$EXEC git-"${scopeCommand[@]}" --no-range --one-more -2 lg1 RANGE "$@";;
+	$EXEC git-"${scopeCommand[@]}" --no-range --one-more -2 lg1 RANGE \; "$@";;
     preds)
-	$EXEC git-"${scopeCommand[@]}" --no-range --one-more -2 show RANGE "$@";;
+	$EXEC git-"${scopeCommand[@]}" --no-range --one-more -2 show RANGE \; "$@";;
     bisect)
 	subCommand="$1"; shift
 	case "$subCommand" in
-	    skip)   readarray -t ranges < <(${EXEC#exec} git-"${scopeCommand[@]}" --separate-errors --no-header --no-git-color -2 echo RANGE "$@");;
-	    *)	    readarray -t ranges < <(${EXEC#exec} git-"${scopeCommand[@]}" --separate-errors --no-header --no-git-color --no-range -3 name-rev --name-only RANGE "$@");;
+	    skip)   readarray -t ranges < <(${EXEC#exec} git-"${scopeCommand[@]}" -2 echo RANGE \; --separate-errors --no-header --no-git-color "$@");;
+	    *)	    readarray -t ranges < <(${EXEC#exec} git-"${scopeCommand[@]}" --no-range -3 name-rev --name-only RANGE \; --separate-errors --no-header --no-git-color "$@");;
 	esac
 	[ ${#ranges[@]} -gt 0 ] || exit 99
 	$EXEC git bisect "$subCommand" "${ranges[@]}" "$@"
@@ -193,7 +193,7 @@ bisecthere\
     @(whatdid|churn|who@(when|first|last|created|lasttouched|did?(f)|g|changed|touched|owns|contributed|what))here)
 	aggregateWithRangeCommand "${gitCommand%here}" "$@";;
     changesetfileshere@(st|i|I|samefiles)?(mine|others|team))
-	$EXEC git-"${scopeCommand[@]}" "${argsForLogScopeCommands[@]}" -2 "changesetfiles${gitCommand#changesetfileshere}" RANGE "$@";;
+	$EXEC git-"${scopeCommand[@]}" "${argsForLogScopeCommands[@]}" -2 "changesetfiles${gitCommand#changesetfileshere}" RANGE \; "$@";;
     changesetfileshere@(st|i|I|samefiles)?(except)by)
 	gitCommand="changesetfiles${gitCommand#changesetfileshere}" othersCommand "$@";;
     changesetfileshere?(mine|others|team)passedfiles)
@@ -218,5 +218,5 @@ bisecthere\
 	    $EXEC git-email-command "$scope lc --no-header" "$@";;
 
     '')	echo >&2 'ERROR: No GIT-COMMAND.'; echo >&2; printUsage "$0" >&2; exit 2;;
-    *)	source "${BASH_SOURCE[0]/aggregate-/custom-}" "$gitCommand" "$@";;
+    *)	source "${BASH_SOURCE[0]/aggregate-/custom-}" "$gitCommand" \; "$@";;
 esac

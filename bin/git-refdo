@@ -2,6 +2,8 @@
 set -o pipefail
 shopt -qs extglob nullglob
 
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
 : ${GIT_REFDO_COMMAND_JOINER=;}
 : ${GIT_REFDO_EXEC_END=;}
 : ${GIT_REFDOCORE_EXEC_END=;}
@@ -156,6 +158,7 @@ revisionNum=
 typeset -a sourceRevisions=()
 typeset -a gitSourceCommandArgs=()
 gitFromCommand=
+isWrapper=
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -206,7 +209,26 @@ do
 			    shift
 			    predicateCommands+="${predicateCommands:+ $GIT_REFDO_PREDICATECOMMAND_JOINER }${cmd}"
 			    ;;
-	--command|-c)	shift; commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }$1"; shift;;
+	--command|-c)	shift; commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }$1"; shift; isWrapper=;;
+	--wrapper-exec)	shift
+			# This is an undocumented variant of --exec that adds trailing SIMPLECOMMAND
+			# arguments to its command instead of defining a separate command.
+			isWrapper=t
+			cmd='git-wrapper'
+			printf -v escapedRevisionMarker %q "$revisionMarker"
+			while [ $# -gt 0 -a "$1" != "$GIT_REFDO_EXEC_END" ]
+			do
+			    printf -v quotedArg %q "$1"
+			    cmd+="${cmd:+ }${quotedArg//"$escapedRevisionMarker"/$revisionMarker}"	# %q escapes {}, we don't want that to have it interpolated later.
+			    shift
+			done
+			if [ $# -eq 0 ]; then
+			    echo "ERROR: --wrapper-exec command must be concluded with '${GIT_REFDO_EXEC_END}'"; echo; printUsage "$0"
+			    exit 2
+			fi >&2
+			shift
+			commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }${cmd}"
+			;;
 	--exec)		shift
 			cmd=
 			printf -v escapedRevisionMarker %q "$revisionMarker"
@@ -222,6 +244,7 @@ do
 			fi >&2
 			shift
 			commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }${cmd}"
+			isWrapper=
 			;;
 	--from)		shift
 			printf -v escapedFromMarker %q "$fromMarker"
@@ -241,18 +264,39 @@ do
 			    exit 2
 			fi >&2
 			;;
-	-)		shift; readarray -O ${#sourceRevisions[@]} -t sourceRevisions;;
-	--)		shift; break;;
+	-)		if [ "$isWrapper" ]; then
+			    commands+=" $1"; shift
+			elif [ -z "$GIT_REFDO_SOURCE_COMMAND" ]; then
+			    shift; readarray -O ${#sourceRevisions[@]} -t sourceRevisions
+			else
+			    break
+			fi
+			;;
+	--)		if [ "$isWrapper" ]; then
+			    commands+=" $1"; shift
+			else
+			    shift; break
+			fi
+			;;
 	-*)		if [ -n "$GIT_REFDO_SOURCE_COMMAND" ] && argCount=$(eval "$GIT_REFDO_SOURCE_COMMAND" '--understands "$@"'); then
 			    gitSourceCommandArgs+=("${@:1:argCount}")
 			    shift $argCount
 			elif [ $? -eq 2 ]; then
 			    exit 2
+			elif [ "$isWrapper" ]; then
+			    printf -v quotedArg %q "$1"
+			    commands+=" $quotedArg"; shift
 			else
 			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
 			fi
 			;;
-	*)		break;;
+	*)		if [ "$isWrapper" ]; then
+			    printf -v quotedArg %q "$1"
+			    commands+=" $quotedArg"; shift
+			else
+			    break
+			fi
+			;;
     esac
 done
 # With piping into withHeader / pager, we need to explicitly enable color for
@@ -397,4 +441,6 @@ refdo()
 	return ${status:-99}
     fi
 }
+
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
 eval "refdo ${pager:+$errorRedir |}" '"${pager[@]}"'

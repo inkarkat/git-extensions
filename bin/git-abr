@@ -1,23 +1,56 @@
 #!/bin/bash
 set -o pipefail
 
-printUsage()
+readonly generalArgs='[--exclude-current]'
+getShortUsage()
 {
-    cat <<HELPTEXT
+    printf %s "$generalArgs"
+}
+printShortUsage()
+{
+    # Note: short followed by long option; if the user knows the short one, they can
+    # skim the long one.
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$generalArgs [<glob> ...] [-?|-h|--help]"
+}
+printLongUsage()
+{
+    cat <<HELPDESCRIPTION
 List all branches, both local and remote [matching <glob>].
-HELPTEXT
+HELPDESCRIPTION
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--exclude-current] [<glob> ...] [-?|-h|--help]'
+    printShortUsage "$1"
 }
 
 typeset -a sedCurrentBranchHandling=(-e 's/^\* //')
-case "$1" in
-    --help|-h|-\?)	shift; printUsage "$0"; exit 0;;
-    --no-color|--color=*)
-			shift;;
-    --color)		shift; shift;;
-    --exclude-current)	shift; sedCurrentBranchHandling=(-e '/^\* /d');;
-esac
+option() { :; }
+parameter() { :; }
+parameterToSep() { :; }
+argCount() { :; }
+endOfOptionsAndParameters() { :; }
+noUnderstand() { :; }
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
+	--get-short-usage)
+			shift; getShortUsage "$@"; exit $?;;
+	--get-long-usage)
+			shift; exit $?;;
+	--understands)	shift
+			option() { printf 1; exit 0; }
+			parameter() { printf 2; exit 0; }
+			parameterToSep() { argCount "$@"; }
+			argCount() { local argCount="${1:?}"; printf $argCount; exit 0; }
+			endOfOptionsAndParameters() { exit 99; }
+			noUnderstand() { exit 1; }
+			;;
+	--exclude-current)
+			shift; sedCurrentBranchHandling=(-e '/^\* /d'); option;;
+	--)		endOfOptionsAndParameters; shift; break;;
+	-*)		noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)		endOfOptionsAndParameters; break;;
+    esac
+done
 
 # Note: Don't use --format '%(refname:lstrip=2)' here; we'd still have to filter
 # out HEAD and optionally the current branch, which we'd now have to look up

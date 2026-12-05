@@ -163,14 +163,6 @@ do
 	--no-git-color)	    shift; isGitColor=;;
 	--no-color|--color=*)	colorArg=("$1"); shift;;
 	--color)		colorArg=("$1" "$2"); shift; shift;;
-	-+([${GIT_REFDO_SHORT_OPTIONS:-[]}]))
-			    gitSourceCommandArgs+=("$1"); shift;;
-	--@(${GIT_REFDO_LONG_OPTIONS:-[]}))
-			    gitSourceCommandArgs+=("$1"); shift;;
-	-[${GIT_REFDO_SHORT_PARAMS:-[]}])
-			    gitSourceCommandArgs+=("$1" "$2"); shift; shift;;
-	--@(${GIT_REFDO_LONG_PARAMS:-[]}))
-			    gitSourceCommandArgs+=("$1" "$2"); shift; shift;;
 	--${GIT_REFDO_WHAT_ARG})
 			    shift
 			    while [ $# -gt 0 -a "$1" != "$GIT_REFDO_REVISIONS_END" ]
@@ -226,7 +218,15 @@ do
 			;;
 	-)		shift; readarray -O ${#sourceRevisions[@]} -t sourceRevisions;;
 	--)		shift; break;;
-	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	-*)		if [ -n "$GIT_REFDO_SOURCE_COMMAND" ] && argCount=$(eval "$GIT_REFDO_SOURCE_COMMAND" '--understands "$@"'); then
+			    gitSourceCommandArgs+=("${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			fi
+			;;
 	*)		break;;
     esac
 done

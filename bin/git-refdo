@@ -10,7 +10,7 @@ shopt -qs extglob nullglob
 : ${GIT_REFDO_FROM_MARKER='{}'}
 fromMarker="$GIT_REFDO_FROM_MARKER"; unset GIT_REFDO_FROM_MARKER
 : ${GIT_REFDO_SOURCE_COMMAND:=}
-: ${GIT_REFDO_SOURCE_SORTED:=}
+: ${GIT_REFDO_SOURCE_SORTED:=}	# Flag that passed revisions need to be sorted through $GIT_REFDO_SOURCE_COMMAND.
 : ${GIT_REFDO_COMMANDNAME:=$(basename -- "$0")}
 : ${GIT_REFDO_WHAT:=revisions}
 : ${GIT_REFDO_WHAT_ARG:=revisions}
@@ -289,6 +289,8 @@ if [ ${#sourceRevisions[@]} -gt 0 ] && [ ! "$GIT_REFDO_SOURCE_SORTED" ]; then
     revisions=("${sourceRevisions[@]}")
 elif [ -n "$GIT_REFDO_SOURCE_COMMAND" ]; then
     readarray -t revisions < <(eval "$GIT_REFDO_SOURCE_COMMAND" '"${gitSourceCommandArgs[@]}" "${sourceRevisions[@]}"')
+elif [ "$GIT_REFDO_SOURCE_SORTED" ]; then
+    echo >&2 'ASSERT: GIT_REFDO_SOURCE_COMMAND must be supplied when GIT_REFDO_SOURCE_SORTED is set.'; exit 3
 fi
 if [ ${#revisions[@]} -eq 0 ]; then
     if [ -z "$GIT_REFDO_SOURCE_COMMAND" -a -z "$gitFromCommand" ]; then

@@ -3,6 +3,7 @@ set -o pipefail
 shopt -qs extglob nullglob
 
 : ${GIT_REFDO_COMMAND_JOINER=;}
+: ${GIT_REFDO_EXEC_END=;}
 : ${GIT_REFDOCORE_EXEC_END=;}
 : ${GIT_REFDO_PREDICATECOMMAND_JOINER=&&}
 : ${GIT_REFDO_REVISIONS_END=;}
@@ -24,7 +25,7 @@ printShortUsage()
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
     local sourceUsage; [ -n "$GIT_REFDO_SOURCE_COMMAND" ] && sourceUsage="$(eval "$GIT_REFDO_SOURCE_COMMAND" --get-short-usage 2>/dev/null)"
-    printf 'Usage: %q %s\n' "$GIT_REFDO_COMMANDNAME" "${sourceUsage}${sourceUsage:+ }[--no-pager] [--no-header]${hasProgressNotification:+ [--progress SINK]} [-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS]${GIT_REFDO_ADDITIONAL_ARGS:+ }${GIT_REFDO_ADDITIONAL_ARGS} [-L N|--max-${GIT_REFDO_WHAT_ARG} N] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_REFDOCORE_EXEC_END}] [-c|--command \"COMMANDLINE\" [-c ...]] [[--] SIMPLECOMMAND [...]] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$GIT_REFDO_COMMANDNAME" "${sourceUsage}${sourceUsage:+ }[--no-pager] [--no-header]${hasProgressNotification:+ [--progress SINK]} [-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS]${GIT_REFDO_ADDITIONAL_ARGS:+ }${GIT_REFDO_ADDITIONAL_ARGS} [-L N|--max-${GIT_REFDO_WHAT_ARG} N] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_REFDOCORE_EXEC_END}] [-c|--command \"COMMANDLINE\" [-c ...]] [--exec SIMPLECOMMAND [...] ${GIT_REFDO_EXEC_END} [--exec ...]] [[--] SIMPLECOMMAND [...]] [-?|-h|--help]"
     echo
     printf 'Usage: %q %s%s %s\n' "$GIT_REFDO_COMMANDNAME" "--${GIT_REFDO_WHAT_ARG} R1 [...] ${GIT_REFDO_REVISIONS_END} ..."
     if [ -z "$GIT_REFDO_SOURCE_COMMAND" ]; then
@@ -99,6 +100,11 @@ HELPDESCRIPTION
 			Git command, it can also be passed as such:
 			    $(basename "$1") [...] [--] SIMPLECOMMAND${revisionMarker:+
 			The string $revisionMarker is replaced with the current of the
+			${GIT_REFDO_WHAT} name.}
+    --exec CMD [...] ${GIT_REFDO_EXEC_END}	Execute CMD; all following arguments are taken to be
+			arguments to the CMD until an argument consisting of
+			'${GIT_REFDO_EXEC_END}' is encountered.${revisionMarker:+ The string
+			$revisionMarker is replaced with the current of the
 			${GIT_REFDO_WHAT} name.}
     --${GIT_REFDO_WHAT_ARG} R1 [...] $GIT_REFDO_REVISIONS_END
 			Only iterate over the following ${GIT_REFDO_WHAT}; i.e. all
@@ -200,7 +206,23 @@ do
 			    shift
 			    predicateCommands+="${predicateCommands:+ $GIT_REFDO_PREDICATECOMMAND_JOINER }${cmd}"
 			    ;;
-	--command|-c)	    shift; commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }$1"; shift;;
+	--command|-c)	shift; commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }$1"; shift;;
+	--exec)		shift
+			cmd=
+			printf -v escapedRevisionMarker %q "$revisionMarker"
+			while [ $# -gt 0 -a "$1" != "$GIT_REFDO_EXEC_END" ]
+			do
+			    printf -v quotedArg %q "$1"
+			    cmd+="${cmd:+ }${quotedArg//"$escapedRevisionMarker"/$revisionMarker}"	# %q escapes {}, we don't want that to have it interpolated later.
+			    shift
+			done
+			if [ $# -eq 0 ]; then
+			    echo "ERROR: --exec command must be concluded with '${GIT_REFDO_EXEC_END}'"; echo; printUsage "$0"
+			    exit 2
+			fi >&2
+			shift
+			commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }${cmd}"
+			;;
 	--from)		shift
 			printf -v escapedFromMarker %q "$fromMarker"
 			while [ $# -gt 0 -a "$1" != "$GIT_REFDO_FROM_END" ]
@@ -275,8 +297,8 @@ if [ $# -gt 0 ]; then
     # Combine --command and SIMPLECOMMAND; need to quote SIMPLECOMMAND to
     # undo the effects of eval.
     printf -v quotedSimpleCommand '%q ' "${gitCommand[@]}" "$@"
-    printf -v escapedBranchMarker %q "$revisionMarker"
-    commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }${quotedSimpleCommand//"$escapedBranchMarker"/$revisionMarker}"	# %q escapes {}, we don't want that to have it interpolated later.
+    printf -v escapedRevisionMarker %q "$revisionMarker"
+    commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }${quotedSimpleCommand//"$escapedRevisionMarker"/$revisionMarker}"	# %q escapes {}, we don't want that to have it interpolated later.
 fi
 
 if [ -n "$gitFromCommand" ]; then

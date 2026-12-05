@@ -7,6 +7,12 @@ filterAge()
     datediff --field-separator $'\t' "$@"
 }
 
+filterBranches()
+{
+    augmentLines --prepend -- git log --max-count 1 --pretty=tformat:@%ct \
+	| filterAge --filter "$@"
+}
+
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
@@ -50,7 +56,7 @@ fi
 remote="${1:?}"; shift
 
 typeset -a branchArgs=()
-postProcessingAction=
+typeset -a filterAction=()
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -64,12 +70,8 @@ do
 			branchArgs+=("$1"); shift;;
 	--)		shift; break;;
 	-*)		if argCount=$(filterAge --understand-for filter --understands "$@"); then
-			    [ -n "$postProcessingAction" ] || postProcessingAction='augmentLines --prepend -- git log --max-count 1 --pretty=tformat:@%ct | filterAge --filter'
-			    while ((argCount-- > 0))
-			    do
-				printf -v quotedArg ' %q' "$1"
-				postProcessingAction+="$quotedArg"; shift
-			    done
+			    filterAction=(filterBranches "${@:1:argCount}")
+			    shift $argCount
 			elif [ $? -eq 2 ]; then
 			    exit 2
 			else
@@ -87,4 +89,4 @@ remoteBranchQuery()
 	| sed -e "/^${remote:-[^/]\\+}\/HEAD$/d"
 }
 eval 'remoteBranchQuery "$@"' \
-    "${postProcessingAction:+|}$postProcessingAction"
+    "${filterAction:+|}" '"${filterAction[@]}"'

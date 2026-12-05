@@ -48,31 +48,46 @@ HELPDESCRIPTION
 typeset -a ageArgs=()
 typeset -a branchGlobs=()
 typeset -a branchFilters=()
+option() { :; }
+parameter() { :; }
+parameterToSep() { :; }
+argCount() { :; }
+endOfOptionsAndParameters() { :; }
+noUnderstand() { :; }
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
 	--no-color|--color=*)
-			shift;;;
-	--color)	shift; shift;;
+			shift; noUnderstand;;
+	--color)	shift; shift; noUnderstand;;
 	--get-short-usage)
 			shift; getShortUsage "$@"; exit $?;;
 	--get-long-usage)
 			shift; getLongUsage "$@"; exit $?;;
+	--understands)	shift
+			option() { printf 1; exit 0; }
+			parameter() { printf 2; exit 0; }
+			parameterToSep() { argCount "$@"; }
+			argCount() { local argCount="${1:?}"; printf $argCount; exit 0; }
+			endOfOptionsAndParameters() { exit 99; }
+			noUnderstand() { exit 1; }
+			;;
 
-	--include-*)	branchFilters+=("$1"); shift;;
+	--include-*)	branchFilters+=("$1"); shift; option;;
 	--glob)		shift; branchGlobs+=("${1:?}"); shift; parameter;;
-	--)		shift; break;;
+	--)		endOfOptionsAndParameters; shift; break;;
 	-*)		if argCount=$(filterAge --understand-for filter --understands "$@"); then
 			    ageArgs+=("${@:1:argCount}")
 			    shift $argCount
+			    argCount $argCount
 			elif [ $? -eq 2 ]; then
 			    exit 2
 			else
-			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			    noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
 			fi
 			;;
-	*)		break;;
+	*)		endOfOptionsAndParameters; break;;
     esac
 done
 

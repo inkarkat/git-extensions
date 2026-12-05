@@ -23,7 +23,8 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s%s %s\n' "$GIT_REFDO_COMMANDNAME" '[--no-pager] [--no-header]' "${hasProgressNotification:+ [--progress SINK]}" "[-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS]${GIT_REFDO_ADDITIONAL_ARGS:+ }${GIT_REFDO_ADDITIONAL_ARGS} [-L N|--max-${GIT_REFDO_WHAT_ARG} N] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_REFDOCORE_EXEC_END}] [-c|--command \"COMMANDLINE\" [-c ...]] [[--] SIMPLECOMMAND [...]] [-?|-h|--help]"
+    local sourceUsage; [ -n "$GIT_REFDO_SOURCE_COMMAND" ] && sourceUsage="$(eval "$GIT_REFDO_SOURCE_COMMAND" --get-short-usage 2>/dev/null)"
+    printf 'Usage: %q %s\n' "$GIT_REFDO_COMMANDNAME" "${sourceUsage}${sourceUsage:+ }[--no-pager] [--no-header]${hasProgressNotification:+ [--progress SINK]} [-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS]${GIT_REFDO_ADDITIONAL_ARGS:+ }${GIT_REFDO_ADDITIONAL_ARGS} [-L N|--max-${GIT_REFDO_WHAT_ARG} N] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_REFDOCORE_EXEC_END}] [-c|--command \"COMMANDLINE\" [-c ...]] [[--] SIMPLECOMMAND [...]] [-?|-h|--help]"
     echo
     printf 'Usage: %q %s%s %s\n' "$GIT_REFDO_COMMANDNAME" "--${GIT_REFDO_WHAT_ARG} R1 [...] ${GIT_REFDO_REVISIONS_END} ..."
     if [ -z "$GIT_REFDO_SOURCE_COMMAND" ]; then
@@ -46,13 +47,14 @@ printLongUsage()
 Iterate over all / the last N ${GIT_REFDO_WHAT}${GIT_REFDO_WHAT_DETAILS:+ }${GIT_REFDO_WHAT_DETAILS} one by one
 and execute "git SIMPLECOMMAND" and/or COMMANDLINE for each${revisionMarker:+, replacing $revisionMarker
 with its name.}
+COMMAND execution puts a header line (unless --no-header) that contains the
+current ${GIT_REFDO_WHAT} before the command output.
 HELPDESCRIPTION
     echo
     printShortUsage "$1"
     echo
+    [ -z "$GIT_REFDO_SOURCE_COMMAND" ] || eval "$GIT_REFDO_SOURCE_COMMAND" --get-long-usage 2>/dev/null
     cat <<HELPTEXT
-COMMAND execution puts a header line (unless --no-header) that contains the
-current ${GIT_REFDO_WHAT} before the command output.
     --no-pager		Do not page the output (so contents will scroll out of
 			view if there's too much output).
     --no-header		Do not output the header line before command output (and

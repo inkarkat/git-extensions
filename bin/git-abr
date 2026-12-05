@@ -1,26 +1,35 @@
 #!/bin/bash
 set -o pipefail
 
-readonly generalArgs='[--exclude-current]'
+readonly generalArgs='[--exclude-current] [--glob BRANCH-GLOB [--glob ...]]'
 getShortUsage()
 {
     printf %s "$generalArgs"
+}
+getLongUsage()
+{
+    cat <<HELPTEXT
+    --glob BRANCH-GLOB	Only consider branches that match BRANCH-GLOB(s).
+HELPTEXT
 }
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, they can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "$generalArgs [<glob> ...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "${generalArgs} [--] [BRANCH-GLOB ...] [-?|-h|--help]"
 }
 printLongUsage()
 {
     cat <<HELPDESCRIPTION
-List all branches, both local and remote [matching <glob>].
+List all branches, both local and remote [matching BRANCH-GLOB(s)].
 HELPDESCRIPTION
     echo
     printShortUsage "$1"
+    echo
+    getLongUsage
 }
 
+typeset -a branchGlobs=()
 typeset -a sedCurrentBranchHandling=(-e 's/^\* //')
 option() { :; }
 parameter() { :; }
@@ -35,7 +44,7 @@ do
 	--get-short-usage)
 			shift; getShortUsage "$@"; exit $?;;
 	--get-long-usage)
-			shift; exit $?;;
+			shift; getLongUsage "$@"; exit $?;;
 	--understands)	shift
 			option() { printf 1; exit 0; }
 			parameter() { printf 2; exit 0; }
@@ -46,6 +55,7 @@ do
 			;;
 	--exclude-current)
 			shift; sedCurrentBranchHandling=(-e '/^\* /d'); option;;
+	--glob)		shift; branchGlobs+=("${1:?}"); shift; parameter;;
 	--)		endOfOptionsAndParameters; shift; break;;
 	-*)		noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
 	*)		endOfOptionsAndParameters; break;;
@@ -55,7 +65,7 @@ done
 # Note: Don't use --format '%(refname:lstrip=2)' here; we'd still have to filter
 # out HEAD and optionally the current branch, which we'd now have to look up
 # ourselves.
-git branch --all --list "$@" | \
+git branch --all --list "${branchGlobs[@]}" "$@" | \
     sed -e '/^ *.*\/HEAD -> /d' \
 	"${sedCurrentBranchHandling[@]}" \
 	-e 's/^[[:space:]]\+//' \

@@ -7,11 +7,23 @@ filterAge()
     datediff --field-separator $'\t' "$@"
 }
 
+readonly generalArgs="[--include-current] [--include-master] [--include-base] [--include-all] [$(filterAge --get-short-usage filter 2>/dev/null)] [--glob BRANCH-GLOB [--glob ...]]"
+getShortUsage()
+{
+    printf %s "$generalArgs"
+}
+getLongUsage()
+{
+    cat <<HELPTEXT
+    --glob BRANCH-GLOB	Only consider branches that match BRANCH-GLOB(s).
+HELPTEXT
+    filterAge --get-long-usage filter 'branches' 'consider' 2>/dev/null
+}
 printShortUsage()
 {
-    # Note: short followed by long option; if the user knows the short one, she can
+    # Note: short followed by long option; if the user knows the short one, they can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "[--include-current] [--include-master] [--include-base] [--include-all] [$(filterAge --get-short-usage filter 2>/dev/null)] [--] [<branch-glob> ...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "${generalArgs} [--] [BRANCH-GLOB ...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -22,32 +34,34 @@ printUsage()
 }
 printLongUsage()
 {
-    # This is the long "man page" when launched with the help argument.
-    # It is printed to stdout to allow paging with 'more'.
     cat <<HELPDESCRIPTION
 List all local (ordered by date of first commit (age-descending, starting with
 old branches)) (except for the current branch and master (and base branch if
-defined)).
+defined)) [matching BRANCH-GLOB(s)].
 HELPDESCRIPTION
     echo
     printShortUsage "$1"
     echo
-    filterAge --get-long-usage filter 'branches' 2>/dev/null
-    cat <<HELPTEXT
-    <branch-glob>	Only consider branches that match <branch-glob>.
-HELPTEXT
+    getLongUsage
 }
 
 typeset -a ageArgs=()
+typeset -a branchGlobs=()
 typeset -a branchFilters=()
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
 	--no-color|--color=*)
-			shift;;
+			shift;;;
 	--color)	shift; shift;;
+	--get-short-usage)
+			shift; getShortUsage "$@"; exit $?;;
+	--get-long-usage)
+			shift; getLongUsage "$@"; exit $?;;
+
 	--include-*)	branchFilters+=("$1"); shift;;
+	--glob)		shift; branchGlobs+=("${1:?}"); shift; parameter;;
 	--)		shift; break;;
 	-*)		if argCount=$(filterAge --understand-for filter --understands "$@"); then
 			    ageArgs+=("${@:1:argCount}")
@@ -62,5 +76,5 @@ do
     esac
 done
 
-git-brc --bare "${ageArgs[@]}" "$@" \
+git-brc --bare "${ageArgs[@]}" "${branchGlobs[@]}" "$@" \
     | git-filter-out-persistent-branches "${branchFilters[@]}"

@@ -62,7 +62,7 @@ HELPDESCRIPTION
 			arguments) or "NAME <EMAIL@HOST>" (one argument) that
 			are not yet found in the repository.
 HELPTEXT
-    GIT_LOGARGPARSER_REVISIONS_END="$GIT_WHOIS_REVISIONS_END" getShowRangeArgsLongUsage 'Use files'
+    GIT_LOGARGPARSER_REVISIONS_END="$GIT_WHOIS_REVISIONS_END" getShowRangeArgsLongUsage 'Use persons'
 }
 
 isAcceptUnknown=
@@ -105,16 +105,16 @@ do
 	--follow)	rangeModificationArgs+=("$1"); shift;;
 
 	--)		shift; break;;
-	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
-	*)		argCount=0
+	-*)		argCount=0
 			typeset -a parsedRangeArgs=()
 			if GIT_LOGARGPARSER_REVISIONS_END="$GIT_WHOIS_REVISIONS_END" parseShowRangeArgsInto argCount parsedRangeArgs "$@"; then
 			    rangeArgs+=("${parsedRangeArgs[@]}")
 			    shift $argCount
 			else
-			    break
+			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
 			fi
 			;;
+	*)		break;;
     esac
 done
 if [ ${#sources[@]} -eq 0 ]; then
@@ -227,10 +227,12 @@ getFromLog()
 	    && selectCommand=(head -n 1)
     fi
 
+    # shellcheck disable=SC2329
     runSource()
     {
 	git-wrapper "${aggregateCommand[@]}" "${sourceCommand[@]}" "$@" "${rangeArgs[@]}" "${rangeModificationArgs[@]}"
     }
+    # shellcheck disable=SC2329
     runSources()
     {
 	if [ "${sources[authors]}" ] || [ "${sources[committers]}" ]; then

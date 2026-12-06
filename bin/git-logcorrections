@@ -169,7 +169,7 @@ do
 			shift; isAllowRemoteReferences=;;
 	--pretty=*)	gitPrettyArg=("$1"); shift;;
 	--)		logArgs+=("$1"); shift; break;;
-	*)		if argCount=$(countLogArgsInfluencingOutput "$1") \
+	-*)		if argCount=$(countLogArgsInfluencingOutput "$1") \
 			    || argCount=$(countDiffArgs "$1")
 			then
 			    logOutputArgs+=("${@:1:argCount}")
@@ -177,7 +177,12 @@ do
 			elif argCount=$(countLogArgs '' "$1"); then
 			    logGeneralArgs+=("${@:1:argCount}")
 			    shift $argCount
-			elif [ -n "$(git rev-parse --revs-only "$1" 2>/dev/null)" ]; then
+			else
+			    logArgs+=("$1")
+			    shift
+			fi
+			;;
+	*)		if [ -n "$(git rev-parse --revs-only "$1" 2>/dev/null)" ]; then
 			    logRange+=("$1")
 			    shift
 			else

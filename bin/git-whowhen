@@ -11,7 +11,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "[-b|--branch BRANCH [-b ...]|--local|-r|(--remote REMOTE [--remote ...])|-a|--all] [--committer] [$(filterTimespan --get-short-usage compare 2>/dev/null)]|[--first|--last [$(filterAge --get-short-usage filter 2>/dev/null)] [--names-only]] [--follow] [LOG-ARGS ...] [<revision-range>] [[--] <pathspec>...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[-b|--branch BRANCH [-b ...]|$(git-ar --get-short-usage sources filter 2>/dev/null)|-a|--all] [--committer] [$(filterTimespan --get-short-usage compare 2>/dev/null)]|[--first|--last [$(filterAge --get-short-usage filter 2>/dev/null)] [--names-only]] [--follow] [LOG-ARGS ...] [<revision-range>] [[--] <pathspec>...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -32,11 +32,12 @@ HELPDESCRIPTION
     printShortUsage "$1"
     echo
     cat <<HELPTEXT
-    --branch|-b BRANCH	Consider BRANCH.
-    --local		Consider all local branches.
-    -r			Consider all remote branches.
-    --remote REMOTE	Consider all branches from a particular REMOTE.
-    --all|-a		Consider both local and remote branches.
+    --branch|-b BRANCH	Consider BRANCH. By default, all commits reachable from
+			HEAD are considered.
+HELPTEXT
+    GIT_AR_ONLY='' git-ar --get-long-usage sources filter 2>/dev/null
+    cat <<HELPTEXT
+    --all|-a		Consider both local and all remote's branches and tags.
     --committer		Use commit times instead of authored times.
 HELPTEXT
     filterTimespan --get-long-usage compare 'Only print those dates and names where the difference
@@ -52,23 +53,14 @@ HELPTEXT
 HELPTEXT
 }
 
-typeset branches=()
-addBranches()
-{
-    local isAppend="${1?}"; shift
-    readarray ${isAppend:+-O ${#branches[@]}} -t branches < <("$@")
-    if [ ${#branches[@]} -eq 0 ]; then
-	echo 'ERROR: No branches.'
-	return 1
-    fi
-}
-
 typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS)
 typeset -a endFilter=(column -s $'\t' -t)
 if [ ! -t 1 ]; then
     pager=()
     endFilter=()
 fi
+typeset revisions=()
+typeset -a arArgs=()
 typeset -a logArgs=()
 subjectPlaceholder='%a'
 typeset -a uniqueStableArgs=(--both)
@@ -85,11 +77,8 @@ do
 
 	--committer)	shift; subjectPlaceholder='%c';;
 
-	--branch|-b)	shift; branches+=("$1"); shift;;
-	--local)	shift; addBranches '' git-localbr --include-all || exit 1;;
-	-r)		shift; addBranches '' git-rbr '' || exit 1;;
-	--remote)	shift; addBranches t git-rbr "${1:?}" || exit 1; shift;;
-	--all|-a)	shift; addBranches '' git-abr || exit 1;;
+	--branch|-b)	shift; revisions+=("$1"); shift;;
+	--all|-a)	shift; arArgs+=(--unique);; # Use the obligatory flag as a signal that git-ar is used; this is easier than checking for an undefined array.
 
 	--first)	shift; uniqueStableArgs=(); timespanConverter=(); firstColumnType=Age;;
 	--last)		shift; uniqueStableArgs=(--last); timespanConverter=(); firstColumnType=Age;;
@@ -117,6 +106,12 @@ do
 			    postAction=(filterFirstColumn "${filterFirstColumnArgs[@]}")
 			elif [ $? -eq 2 ]; then
 			    exit 2
+			elif argCount=$(git-ar --understand-for sources --understand-for filter --understands "$@"); then
+			    [ ${#arArgs[@]} -gt 0 ] || arArgs=(--unique)
+			    arArgs+=("${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
 			else
 			    logArgs+=("$1"); shift
 			fi
@@ -124,7 +119,18 @@ do
 	*)		logArgs+=("$1"); shift;;
     esac
 done
-[ ${#branches[@]} -gt 0 ] || branches=(HEAD)
+if [ ${#revisions[@]} -gt 0 -a ${#arArgs[@]} -gt 0 ]; then
+    echo "ERROR: Cannot combine --branch BRANCH with ${arArgs[*]:1}."
+    echo
+    printUsage "$0"
+    exit 2
+fi >&2
+if [ ${#revisions[@]} -eq 0 -a ${#arArgs[@]} -eq 0 ]; then
+    revisions=(HEAD) # Default to the current branch.
+elif [ ${#arArgs[@]} -gt 0 ]; then
+    readarray -t revisions < <(git-ar "${arArgs[@]}")	# Ignore the exit status; we detect (already printed) errors by checking for no results.
+    [ ${#revisions[@]} -gt 0 ] || exit 1
+fi
 
 filterFirstColumn()
 {
@@ -133,9 +139,9 @@ filterFirstColumn()
 
 whoWhen()
 {
-    local branch; for branch in "${branches[@]}"
+    local r; for r in "${revisions[@]}"
     do
-	git-wrapper ${GIT_WHOWHEN_LOG_COMMAND:-log} --pretty="tformat:@${subjectPlaceholder}t	${subjectPlaceholder}d (${subjectPlaceholder}r)	${subjectPlaceholder}N" "${logArgs[@]}" "$branch" "$@"
+	git-wrapper ${GIT_WHOWHEN_LOG_COMMAND:-log} --pretty="tformat:@${subjectPlaceholder}t	${subjectPlaceholder}d (${subjectPlaceholder}r)	${subjectPlaceholder}N" "${logArgs[@]}" "$r" "$@"
     done \
 	| sort --numeric-sort --key=1,1 \
 	| uniqueStable --field-separator $'\t' --skip-field 1 --skip-field 2 "${uniqueStableArgs[@]}"

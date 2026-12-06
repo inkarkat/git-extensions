@@ -1,12 +1,89 @@
 #!/bin/bash
 shopt -qs extglob
 
+getShortUsage()
+{
+    local usageSep
+    [ $# -gt 0 ] || set -- ''
+    while [ $# -gt 0 ]
+    do
+	local hadTopic=
+	case "$1" in
+	    ''|input-options)
+		printf %s "${usageSep}${hadTopic:+ }" '[-F|--field-separator FS]'; hadTopic=t;;&
+	    ''|remote)
+		printf %s "${usageSep}${hadTopic:+ }" '[--remote REMOTE|"" [--remote ...]]'; hadTopic=t;;&
+	    ''|include)
+		printf %s "${usageSep}${hadTopic:+ }" '[--include-current] [--include-master] [--include-base] [--include-all]'; hadTopic=t;;&
+	    *)  [ "$hadTopic" ] || { echo "ERROR: Unknown short usage topic \"$1\"!" >&2; return 2; };;
+	esac
+	shift; usageSep=' '
+    done
+}
+getLongUsage()
+{
+    [ $# -gt 0 ] || set -- ''
+    while [ $# -gt 0 ]
+    do
+	local topic="$1"; shift
+	local hadTopic=
+	case "$topic" in
+	    ''|input-options)
+		cat <<HELPTEXT
+    --field-separator|-F FS
+			Input contains other text; the branch name is the last
+			field, separated by FS (default is tab).
+HELPTEXT
+		hadTopic=t
+		;;&
+	    ''|remote)
+		cat <<HELPTEXT
+    --remote REMOTE	Exclude branches that exist in REMOTE instead of local
+			ones.
+    --remote ""		Exclude local branches (in addition to those in
+			REMOTE(s).
+HELPTEXT
+		hadTopic=t
+		;;&
+	    ''|include)
+		cat <<HELPTEXT
+    --include-current	Also include the current branch.
+    --include-master	Also include the master branch.
+    --include-base	Also include the base branch.
+    --include-all	Do not filter out any branches. Combination of
+			--include-current, --include-master, and --include-base.
+HELPTEXT
+		hadTopic=t
+		;;&
+	    *)  [ "$hadTopic" ] || { echo "ERROR: Unknown long usage topic \"$topic\"!" >&2; return 2; };;
+	esac
+    done
+}
+printShortUsage()
+{
+    # Note: short followed by long option; if the user knows the short one, they can
+    # skim the long one.
+    printf 'Usage: git BRANCH-COMMAND | %q %s\n' "$(basename "$1")" "$(getShortUsage '') [-?|-h|--help]"
+}
 printUsage()
 {
-    cat <<HELPTEXT
-Filter out the current branch and master (and base branch if defined) from the input.
-HELPTEXT
-    printf 'Usage: git BRANCH-COMMAND | %q %s\n' "$(basename "$1")" '[-F|--field-separator FS] [--remote REMOTE|"" [--remote ...]] [--include-current] [--include-master] [--include-base] [--include-all] [-?|-h|--help]'
+    # This is the short help when launched with no or incorrect arguments.
+    # It is printed to stderr to avoid accidental processing.
+    printShortUsage "$1" >&2
+    printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
+}
+printLongUsage()
+{
+    # This is the long "man page" when launched with the help argument.
+    # It is printed to stdout to allow paging with 'more'.
+    cat <<HELPDESCRIPTION
+Filter out the current branch and master (and base branch if defined) from the
+input.
+HELPDESCRIPTION
+    echo
+    printShortUsage "$1"
+    echo
+    getLongUsage ''
 }
 
 typeset -a grepCommand=(grep)
@@ -18,10 +95,15 @@ typeset -a remotes=()
 while [ $# -ne 0 ]
 do
     case "$1" in
-	--help|-h|-\?)	    shift; printUsage "$0"; exit 0;;
+	--help|-h|-\?)	    shift; printLongUsage "$0"; exit 0;;
 	--no-color|--color=*)
 			    shift;;
 	--color)	    shift; shift;;
+	--get-short-usage)
+			shift; getShortUsage "$@"; exit $?;;
+	--get-long-usage)
+			shift; getLongUsage "$@"; exit $?;;
+
 	--field-separator|-F)
 			    grepCommand=(fieldGrep "$1" "${2?}"); shift; shift; grepFinalArg=(-1);;
 	--remote)	    shift; remotes+=("$1"); shift;;

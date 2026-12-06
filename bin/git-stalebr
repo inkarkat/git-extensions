@@ -3,12 +3,17 @@ set -o pipefail
 
 : ${GIT_STALEBR_AGE:=3mo}
 
+filterAge()
+{
+    datediff --field-separator $'\t' "$@"
+}
+
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
     local hubOptions=; [ "$HUB" ] && hubOptions='[--only-mine] [--pull-requests-from-remote REMOTE] [--pull-requests-from-repo WORKING-COPY|[HOST/]OWNER/REPO [--pull-requests-from-repo ...] [--pull-requests-from-here]]'
-    printf 'Usage: %q %s%s %s\n' "$(basename "$1")" '[--bare|--quiet] [--compare-to <branch>|<commit>|""] [-r|--remote REMOTE|-a]' "${hubOptions:+ }${hubOptions}" '[-n|--newer|-o|--older|-lt|-le|-eq|-ne|-ge|-gt AGE[SUFFIX]] [--include-current] [--include-master] [--include-base] [--include-all] [--] [<branch-glob> ...] [-?|-h|--help]'
+    printf 'Usage: %q %s%s %s\n' "$(basename "$1")" '[--bare|--quiet] [--compare-to <branch>|<commit>|""] [-r|--remote REMOTE|-a]' "${hubOptions:+ }${hubOptions}" "[$(filterAge --get-short-usage filter 2>/dev/null)] [--include-current] [--include-master] [--include-base] [--include-all] [--] [<branch-glob> ...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -22,7 +27,7 @@ printLongUsage()
     # This is the long "man page" when launched with the help argument.
     # It is printed to stdout to allow paging with 'more'.
     cat <<HELPDESCRIPTION
-List branches that have not been updated in a while (for ${GIT_STALEBR_AGE}).
+List branches that have not been updated in a while (for ${GIT_STALEBR_AGE:?}).
 HELPDESCRIPTION
     [ "$HUB" ] && echo 'Excludes branches with an active PR.'
     echo
@@ -38,11 +43,8 @@ HELPDESCRIPTION
     -r			List remote-tracking branches.
     --remote REMOTE	List a particular REMOTE.
     -a			List both local and remote-tracking branches.
-    -n|--newer|-o|--older|-lt|-le|-eq|-ne|-ge|-gt AGE[SUFFIX]
-			Only print those branches that match the age comparison.
-SUFFIX may be 's' for seconds (the default), 'm' for minutes, 'h' for hours, 'd'
-for days, 'w' for weeks, 'mo' for months, 'y' for years, 'g' for generations.
 HELPTEXT
+    filterAge --get-long-usage filter 'branches' 2>/dev/null
     [ "$HUB" ] && cat <<HUB-HELPTEXT
     --remote REMOTE	List branches in REMOTE instead of local ones.
     --only-mine		Only consider branches from pull requests that have been
@@ -96,7 +98,7 @@ isBare=
 isQuiet=
 isOnlyMine=
 compareTo="$(git-mbr 2>/dev/null)"
-typeset -a branchFilter=(--older "$GIT_STALEBR_AGE")
+typeset -a branchFilter=()
 typeset -a branchScope=()
 typeset -a additionalBranchInfoArgs=(--long)
 typeset -a persistentBranchFilters=()
@@ -128,14 +130,21 @@ do
 	--only-mine)	shift; isOnlyMine=t;;
 	--pull-requests-from-here)
 			shift; readPrBranches; shift;;
-	-n|--newer|-o|--older|-lt|-le|-eq|-ne|-ge|-gt)
-			branchFilter=("$1" "$2"); shift; shift;;
 	--include-*)	persistentBranchFilters+=("$1"); shift;;
 	--)		shift; break;;
-	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	-*)		if argCount=$(filterAge --understand-for filter --understands "$@"); then
+			    branchFilter+=("${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			fi
+			;;
 	*)		break;;
     esac
 done
+[ ${#branchFilter[@]} -gt 0 ] || branchFilter=(--older "$GIT_STALEBR_AGE")
 
 [ "$isReadPrBranches" ] || readPrBranches
 

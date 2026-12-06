@@ -1,0 +1,250 @@
+#!/bin/bash
+set -o pipefail
+
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
+readonly EXCLUDED_TAGS_CONFIG_KEY='uptodate.excludedTags'
+readonly INCLUDED_TAGS_CONFIG_KEY='uptodate.includedTags'
+
+getShortUsage()
+{
+    local usageSep
+    [ $# -gt 0 ] || set -- ''
+    while [ $# -gt 0 ]
+    do
+	local hadTopic=
+	case "$1" in
+	    ''|output)
+		printf %s "${usageSep}${hadTopic:+ }" '[-u|--unique]'; hadTopic=t;;&
+	    ''|sources)
+		printf %s "${usageSep}${hadTopic:+ }" '[--local|-r|(--remote REMOTE [--remote ...])]'; hadTopic=t;;&
+	    ''|filter)
+		printf %s "${usageSep}${hadTopic:+ }" '[--branch-glob BRANCH-GLOB [--branch-glob ...]] [--tag-type all|annotated|lightweight] [--tag-glob TAG-GLOB [--tag-glob ...]] [--tag-exclude GLOB [--tag-exclude ...]] [--version-tags-only|--no-version-tags] '; hadTopic=t;;&
+	    *)  [ "$hadTopic" ] || { echo "ERROR: Unknown short usage topic \"$1\"!" >&2; return 2; };;
+	esac
+	shift; usageSep=' '
+    done
+}
+getLongUsage()
+{
+    [ $# -gt 0 ] || set -- ''
+    while [ $# -gt 0 ]
+    do
+	local topic="$1"; shift
+	local hadTopic=
+	case "$topic" in
+	    ''|output)
+		cat <<HELPTEXT
+    --unique|-u		Omit branches and tags that reference another branch or
+			tag that is already listed. Every line represents a
+			unique commit.
+HELPTEXT
+		hadTopic=t
+		;;&
+	    ''|sources)
+		cat <<HELPTEXT
+    --local		Consider ${GIT_AR_ONLY-only }local branches and tags.
+    -r			Consider ${GIT_AR_ONLY-only }remote branches and tags.
+    --remote REMOTE	Consider ${GIT_AR_ONLY-only }branches and tags from a particular
+			REMOTE.
+HELPTEXT
+		hadTopic=t
+		;;&
+	    ''|filter)
+		cat <<HELPTEXT
+    --branch-glob BRANCH-GLOB
+			Consider ${GIT_AR_ONLY-only }branches that match BRANCH-GLOB(s).
+    --tag-type all|annotated|lightweight
+			Consider ${GIT_AR_ONLY-only }tags of the specified type (default: all).
+    --tag-glob TAG-GLOB	Consider ${GIT_AR_ONLY-only }tags that match TAG-GLOB(s).
+    --tag-exclude GLOB	Consider ${GIT_AR_ONLY-only }tags not matching GLOB. Takes
+			precedence over any passed --tag-glob TAG-GLOB.
+    --version-tags-only	Consider ${GIT_AR_ONLY-only }tags that are considered versions; i.e.
+			match both --tag-glob TAG-GLOB and the
+			$INCLUDED_TAGS_CONFIG_KEY config setting and do not match
+			the $EXCLUDED_TAGS_CONFIG_KEY config setting.
+    --no-version-tags	Omit tags that are considered versions; i.e. match the
+			$INCLUDED_TAGS_CONFIG_KEY config setting and do not match
+			the $EXCLUDED_TAGS_CONFIG_KEY config setting.
+HELPTEXT
+		hadTopic=t
+		;;&
+	    *)  [ "$hadTopic" ] || { echo "ERROR: Unknown long usage topic \"$topic\"!" >&2; return 2; };;
+	esac
+    done
+}
+printShortUsage()
+{
+    # Note: short followed by long option; if the user knows the short one, they can
+    # skim the long one.
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$(getShortUsage '') [-?|-h|--help]"
+}
+printUsage()
+{
+    # This is the short help when launched with no or incorrect arguments.
+    # It is printed to stderr to avoid accidental processing.
+    printShortUsage "$1" >&2
+    printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
+}
+printLongUsage()
+{
+    cat <<HELPDESCRIPTION
+List all branches and tags, both local and remote [matching BRANCH-GLOB(s) /
+TAG-GLOB(s)].
+HELPDESCRIPTION
+    echo
+    printShortUsage "$1"
+    echo
+    getLongUsage ''
+}
+
+typeset -A seenRefs=()
+typeset branches=()
+typeset -A seenBranches=()
+addBranches()
+{
+    local branch; while IFS=$'\n' read -r branch
+    do
+	[ ! "${seenBranches["$branch"]}" ] || continue
+	seenBranches["$branch"]=t
+
+	local ref; if ! ref="$(git-commitid --no-error -- "$branch")" \
+	    || [ -z "$ref" ]
+	then
+	    printf >&2 "Warning: Could not find commit for branch '%s'\\n" "$branch"
+	    continue
+	fi
+
+	[ ! "$isUniqueRefs" ] || [ ! "${seenRefs["$ref"]}" ] || continue
+	seenRefs["$ref"]=t
+	branches+=("$branch")
+    done < <("$@" "${branchArgs[@]}")
+}
+
+isUniqueRefs=
+tagType=all
+typeset -a tagtypeArgs=()
+isLocal=
+isAllRemotes=
+typeset -a remotes=()
+option() { :; }
+parameter() { :; }
+parameterToSep() { :; }
+argCount() { :; }
+endOfOptionsAndParameters() { :; }
+noUnderstand() { :; }
+typeset -A understandsSubtopics=()
+isUnderstandSubtopic() {
+    [ $# -gt 0 -a ${#understandsSubtopics[@]} -gt 0 ] || return 0
+    local subtopic; for subtopic
+    do
+	[ "${understandsSubtopics["$subtopic"]}" ] && return 0
+    done
+    return 1
+}
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
+	--no-color|--color=*)
+			shift; noUnderstand;;
+	--color)	shift; shift; noUnderstand;;
+	--get-short-usage)
+			shift; getShortUsage "$@"; exit $?;;
+	--get-long-usage)
+			shift; getLongUsage "$@"; exit $?;;
+	--understand-for)
+			shift; understandsSubtopics["$1"]=t; shift;;
+	--understands)	shift
+			option() { isUnderstandSubtopic "$@" || exit 1; printf 1; exit 0; }
+			parameter() { isUnderstandSubtopic "$@" || exit 1; printf 2; exit 0; }
+			parameterToSep() { argCount "$@"; }
+			argCount() { local argCount="${1:?}"; shift; isUnderstandSubtopic "$@" || exit 1; printf $argCount; exit 0; }
+			endOfOptionsAndParameters() { exit 99; }
+			noUnderstand() { exit 1; }
+			;;
+
+	--unique|-u)	shift; isUniqueRefs=t; option output;;
+
+	--local)	shift; isLocal=t; option sources;;
+	-r)		shift; isAllRemotes=t; option sources;;
+	--remote)	shift; remotes+=("${1:?}"); shift; parameter sources;;
+
+	--branch-glob)	shift; branchArgs+=(--glob "${1:?}"); shift; parameter filter;;
+	--tag-type)	shift; tagType="${1:?}"; shift; parameter filter;;
+	--tag-glob)	shift; tagtypeArgs+=(--list "${1:?}"); shift; parameter filter;;
+	--tag-exclude)	shift; tagtypeArgs+=(--exclude "${1:?}"); shift; parameter filter;;
+	--version-tags-only|--no-version-tags)
+			tagtypeArgs+=("$1"); shift; option filter;;
+
+	--)		endOfOptionsAndParameters; shift; break;;
+	-*)		noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)		endOfOptionsAndParameters; break;;
+    esac
+done
+if [ $# -ne 0 ]; then
+    printUsage "$0" >&2
+    exit 2
+fi
+
+typeset -a tags=()
+typeset -A seenTags=()
+readTags()
+{
+    local sourceName="${1:?}"; shift
+    local tag; while IFS=$'\n' read -r tag
+    do
+	[ ! "${seenTags["$tag"]}" ] || continue
+	seenTags["$tag"]=t
+
+	local ref; if ! ref="$(git-commitid --no-error -- "$tag")" \
+	    || [ -z "$ref" ]
+	then
+	    printf >&2 "Warning: Could not find commit for %s tag '%s'\\n" "$sourceName" "$tag"
+	    continue
+	fi
+
+	[ ! "$isUniqueRefs" ] || [ ! "${seenRefs["$ref"]}" ] || continue
+	seenRefs["$ref"]=t
+	tags+=("$tag")
+    done < <("$@" "$tagType" "${tagtypeArgs[@]}")
+}
+
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
+
+if [ ! "$isLocal" ] && [ ! "$isAllRemotes" ] && [ ${#remotes[@]} -eq 0 ]; then
+    addBranches git-abr
+
+    isLocal=t
+    isAllRemotes=t
+else
+    [ ! "$isLocal" ] \
+	|| addBranches git-localbr --include-all
+
+    if [ "$isAllRemotes" ]; then
+	addBranches git-rbr ''
+    else
+	for remote in "${remotes[@]}"
+	do
+	    addBranches git-rbr "$remote"
+	done
+    fi
+fi
+
+[ ! "$isLocal" ] \
+    || readTags local git-tagtype
+
+[ ! "$isAllRemotes" ] || readarray -t remotes < <(git remote)
+for remote in "${remotes[@]}"
+do
+    readTags "$remote" git-rtagtype "$remote"
+done
+
+if [ ${#branches[@]} -eq 0 -a ${#tags[@]} -eq 0 ]; then
+    echo >&2 'ERROR: No branches or tags found.'
+    exit 1
+fi
+
+typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
+eval 'printf %s\\n "${branches[@]}" "${tags[@]}"' \
+    "${pager:+|}" '"${pager[@]}"'

@@ -2,6 +2,12 @@
 set -o pipefail
 shopt -qs extglob
 
+readonly scriptDir="$([ "${BASH_SOURCE[0]}" ] && dirname -- "${BASH_SOURCE[0]}" || exit 3)"
+[ -d "$scriptDir" ] || { echo >&2 'ERROR: Cannot determine script directory!'; exit 3; }
+readonly projectDir="${scriptDir}/.."
+readonly libDir="${projectDir}/lib"
+source "${libDir}/logArgParser.sh" || exit 3
+
 filterAge()
 {
     datediff --field-separator $'\t' --filter --file - "$@"
@@ -11,7 +17,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "[-b|--branch BRANCH [-b ...]|--local|-r|(--remote REMOTE [--remote ...])|-a|--all] [--committer] [$(filterTimespan --get-short-usage compare 2>/dev/null)]|[--first|--last [$(filterAge --get-short-usage filter 2>/dev/null)] [--names-only]] [--follow] [<revision-range>] [[--] <pathspec>...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[-b|--branch BRANCH [-b ...]|$(git-ar --get-short-usage sources filter 2>/dev/null)|-a|--all] [--committer] [$(filterTimespan --get-short-usage compare 2>/dev/null)]|[--first|--last [$(filterAge --get-short-usage filter 2>/dev/null)] [--names-only]] [--follow] [LOG-ARGS ...] [<revision-range>] [[--] <pathspec>...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -32,11 +38,12 @@ HELPDESCRIPTION
     printShortUsage "$1"
     echo
     cat <<HELPTEXT
-    --branch|-b BRANCH	Consider BRANCH.
-    --local		Consider all local branches.
-    -r			Consider all remote branches.
-    --remote REMOTE	Consider all branches from a particular REMOTE.
-    --all|-a		Consider both local and remote branches.
+    --branch|-b BRANCH	Consider BRANCH. By default, all commits reachable from
+			HEAD are considered.
+HELPTEXT
+    GIT_AR_ONLY='' git-ar --get-long-usage sources filter 2>/dev/null
+    cat <<HELPTEXT
+    --all|-a		Consider both local and all remote's branches and tags.
     --committer		Use commit times instead of authored times.
 HELPTEXT
     filterTimespan --get-long-usage compare 'Only print those dates and names where the difference
@@ -52,23 +59,14 @@ HELPTEXT
 HELPTEXT
 }
 
-typeset branches=()
-addBranches()
-{
-    local isAppend="${1?}"; shift
-    readarray ${isAppend:+-O ${#branches[@]}} -t branches < <("$@")
-    if [ ${#branches[@]} -eq 0 ]; then
-	echo 'ERROR: No branches.'
-	return 1
-    fi
-}
-
 typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS)
 typeset -a endFilter=(column -s $'\t' -t)
 if [ ! -t 1 ]; then
     pager=()
     endFilter=()
 fi
+typeset revisions=()
+typeset -a arArgs=()
 typeset -a logArgs=()
 subjectPlaceholder='%a'
 typeset -a uniqueStableArgs=(--both)
@@ -85,27 +83,20 @@ do
 
 	--committer)	shift; subjectPlaceholder='%c';;
 
-	--branch|-b)	shift; branches+=("$1"); shift;;
-	--local)	shift; addBranches '' git-localbr --include-all || exit 1;;
-	-r)		shift; addBranches '' git-rbr '' || exit 1;;
-	--remote)	shift; addBranches t git-rbr "${1:?}" || exit 1; shift;;
-	--all|-a)	shift; addBranches '' git-abr || exit 1;;
+	--branch|-b)	shift; revisions+=("$1"); shift;;
+	--all|-a)	shift; arArgs+=(--unique);; # Use the obligatory flag as a signal that git-ar is used; this is easier than checking for an undefined array.
 
 	--first)	shift; uniqueStableArgs=(); timespanConverter=(); firstColumnType=Age;;
 	--last)		shift; uniqueStableArgs=(--last); timespanConverter=(); firstColumnType=Age;;
 
 	--names-only)	shift; endFilter=(field --field-separator $'\t' --remove 1);;
 
-	# Ignore options that influence commit formatting (we need just the
-	# author/committer information), and diff options.
-	-+([cmtpuz]))	shift;;
-	--@(abbrev|abbrev-commit|no-abbrev-commit|oneline|no-notes|show-signature|relative-date|parents|children|left-right|graph|cc|patch|no-patch|raw|patch-with-raw|numstat|shortstat|summary|patch-with-stat|name-only|name-status|no-color))	shift;;
-	-[U])	shift; shift;;
-	--@(abbrev|pretty|format|notes|date|unified|stat|dirstat|submodule|color|word-diff|word-diff-regex|color-words)=*)	shift;;
-	--@(pretty|format|notes|date|unified|stat|dirstat|submodule|color|word-diff|word-diff-regex|color-words))	shift; shift;;
-
 	--)		break;;
-	-*)		if argCount=$(filterTimespan --understand-for compare --understands "$@"); then
+	-*)		if argCount=$(countLogArgsInfluencingOutput "$1"); then
+			    # Ignore options that influence commit formatting (we need just the
+			    # author/committer information).
+			    shift $argCount
+			elif argCount=$(filterTimespan --understand-for compare --understands "$@"); then
 			    filterFirstColumnArgs+=("${@:1:argCount}")
 			    shift $argCount
 			    postAction=(filterFirstColumn "${filterFirstColumnArgs[@]}")
@@ -117,14 +108,31 @@ do
 			    postAction=(filterFirstColumn "${filterFirstColumnArgs[@]}")
 			elif [ $? -eq 2 ]; then
 			    exit 2
+			elif argCount=$(git-ar --understand-for sources --understand-for filter --understands "$@"); then
+			    [ ${#arArgs[@]} -gt 0 ] || arArgs=(--unique)
+			    arArgs+=("${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
 			else
-			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			    logArgs+=("$1"); shift
 			fi
 			;;
 	*)		logArgs+=("$1"); shift;;
     esac
 done
-[ ${#branches[@]} -gt 0 ] || branches=(HEAD)
+if [ ${#revisions[@]} -gt 0 -a ${#arArgs[@]} -gt 0 ]; then
+    echo "ERROR: Cannot combine --branch BRANCH with ${arArgs[*]:1}."
+    echo
+    printUsage "$0"
+    exit 2
+fi >&2
+if [ ${#revisions[@]} -eq 0 -a ${#arArgs[@]} -eq 0 ]; then
+    revisions=(HEAD) # Default to the current branch.
+elif [ ${#arArgs[@]} -gt 0 ]; then
+    readarray -t revisions < <(git-ar "${arArgs[@]}")	# Ignore the exit status; we detect (already printed) errors by checking for no results.
+    [ ${#revisions[@]} -gt 0 ] || exit 1
+fi
 
 filterFirstColumn()
 {
@@ -133,9 +141,9 @@ filterFirstColumn()
 
 whoWhen()
 {
-    local branch; for branch in "${branches[@]}"
+    local r; for r in "${revisions[@]}"
     do
-	git-wrapper ${GIT_WHOWHEN_LOG_COMMAND:-log} --pretty="tformat:@${subjectPlaceholder}t	${subjectPlaceholder}d (${subjectPlaceholder}r)	${subjectPlaceholder}N" "${logArgs[@]}" "$branch" "$@"
+	git-wrapper ${GIT_WHOWHEN_LOG_COMMAND:-log} --pretty="tformat:@${subjectPlaceholder}t	${subjectPlaceholder}d (${subjectPlaceholder}r)	${subjectPlaceholder}N" "${logArgs[@]}" "$r" "$@"
     done \
 	| sort --numeric-sort --key=1,1 \
 	| uniqueStable --field-separator $'\t' --skip-field 1 --skip-field 2 "${uniqueStableArgs[@]}"

@@ -1,3 +1,45 @@
-#!/bin/sh
+#!/bin/bash
+shopt -qs extglob
 
-GIT_LOGAROUND_LOG_COMMAND=onelinelog exec git-logaround "$@"
+typeset -a logaroundArgs=()
+isHighlight=t
+isUtcTime=
+hasGrepContextArgs=
+typeset -a revisions=()
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--no-highlight)	shift; isHighlight=; continue;;
+
+	--universal|--utc|-u)
+			logaroundArgs+=("$1"); shift; isUtcTime=t;;
+	--@(after|before|context)-revisions|-[ABC])
+			logaroundArgs+=("$1" "${2?}"); shift; shift; hasGrepContextArgs=t;;
+	-[ABC]*)	logaroundArgs+=("$1"); shift; hasGrepContextArgs=t;;
+	--date|-d)	logaroundArgs+=("$1" "${2?}"); shift
+			rev="$([ "$isUtcTime" ] && export TZ=UTC0; git lh1 --until="${1:?}")" || exit 2
+			revisions+=("$rev")
+			shift
+			;;
+	--revision|-r)	logaroundArgs+=("$1" "${2?}"); shift
+			rev="$(git-commitid "${1:?}")" || exit 2
+			revisions+=("$rev")
+			shift
+			;;
+	--)		break;;
+	*)		logaroundArgs+=("$1"); shift;;
+    esac
+done
+
+export GIT_LOGAROUND_LOG_COMMAND=onelinelog
+if [ ! "$isHighlight" ]; then
+    :
+elif [ ! "$hasGrepContextArgs" ] && [ ${#revisions[@]} -eq 1 ]; then
+    # Optimization: For a single date, the log command is executed directly.
+    export GIT_LOGAROUND_LOG_COMMAND="lghighlightedcommits ${revisions[*]}"
+else
+    export GIT_LGHIGHLIGHT_LG='show --no-patch'
+    export GIT_LOGREVS_SHOW_COMMAND="lghighlightedcommits ${revisions[*]}"
+fi
+
+exec git-logaround "${logaroundArgs[@]}" "$@"

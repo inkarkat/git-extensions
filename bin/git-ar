@@ -16,7 +16,7 @@ getShortUsage()
 	    ''|sources)
 		printf %s "${usageSep}${hadTopic:+ }" '[--local|-r|(--remote REMOTE [--remote ...])]'; hadTopic=t;;&
 	    ''|filter)
-		printf %s "${usageSep}${hadTopic:+ }" "[--branch-glob BRANCH-GLOB [--branch-glob ...]] [--tag-type all|annotated|lightweight] [--tag-glob TAG-GLOB [--tag-glob ...]] [--tag-exclude GLOB [--tag-exclude ...]] $(git-tagfilter --get-short-usage filter 2>/dev/null) "; hadTopic=t;;&
+		printf %s "${usageSep}${hadTopic:+ }" "[--branch-glob BRANCH-GLOB [--branch-glob ...]] [--tag-type all|annotated|lightweight] $(GIT_TAGFILTER_INCLUDE_PARAMETER_NAME=--tag-glob GIT_TAGFILTER_EXCLUDE_PARAMETER_NAME=--tag-exclude git-tagfilter --get-short-usage include-exclude filter 2>/dev/null)"; hadTopic=t;;&
 	    *)  [ "$hadTopic" ] || { echo "ERROR: Unknown short usage topic \"$1\"!" >&2; return 2; };;
 	esac
 	shift; usageSep=' '
@@ -50,14 +50,14 @@ HELPTEXT
 	    ''|filter)
 		cat <<HELPTEXT
     --branch-glob BRANCH-GLOB
-			Consider ${GIT_AR_ONLY-only }branches that match BRANCH-GLOB(s).
+			Consider ${GIT_AR_ONLY-only }branches that match BRANCH-GLOB.
     --tag-type all|annotated|lightweight
 			Consider ${GIT_AR_ONLY-only }tags of the specified type (default: all).
-    --tag-glob TAG-GLOB	Consider ${GIT_AR_ONLY-only }tags that match TAG-GLOB(s).
-    --tag-exclude GLOB	Consider ${GIT_AR_ONLY-only }tags not matching GLOB. Takes
-			precedence over any passed --tag-glob TAG-GLOB.
 HELPTEXT
-		GIT_TAGFILTER_ONLY="${GIT_AR_ONLY-only }" git-tagfilter --get-long-usage filter 2>/dev/null
+		GIT_TAGFILTER_ONLY="${GIT_AR_ONLY-only }" \
+		GIT_TAGFILTER_INCLUDE_PARAMETER_NAME=--tag-glob \
+		GIT_TAGFILTER_EXCLUDE_PARAMETER_NAME=--tag-exclude \
+		    git-tagfilter --get-long-usage include-exclude filter 2>/dev/null
 		hadTopic=t
 		;;&
 	    *)  [ "$hadTopic" ] || { echo "ERROR: Unknown long usage topic \"$topic\"!" >&2; return 2; };;
@@ -163,6 +163,8 @@ do
 
 	--branch-glob)	shift; branchArgs+=(--glob "${1:?}"); shift; parameter filter;;
 	--tag-type)	shift; tagType="${1:?}"; shift; parameter filter;;
+	# Don't use "git-tagfilter --understand-for include-exclude --understands" here;
+	# we need to rename the parameter names.
 	--tag-glob)	shift; tagtypeArgs+=(--list "${1:?}"); shift; parameter filter;;
 	--tag-exclude)	shift; tagtypeArgs+=(--exclude "${1:?}"); shift; parameter filter;;
 

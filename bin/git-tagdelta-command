@@ -1,12 +1,10 @@
 #!/bin/bash
 
-readonly EXCLUDED_TAGS_CONFIG_KEY='uptodate.excludedTags'
-
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--annotated|--lightweight] [-r|--revision REVISION|-o|--tag-offset N] [-d|--tag-delta N] [--reverse] [-i|--include <pattern> [-i ...]] [-e|--exclude <pattern> [-e ...]] [--version-tags-only|--no-version-tags] [--sort-by-age] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[--annotated|--lightweight] [-r|--revision REVISION|-o|--tag-offset N] [-d|--tag-delta N] [--reverse] [--sort-by-age] $(GIT_TAGFILTER_INCLUDE_PARAMETER_NAME='-i|--include' GIT_TAGFILTER_EXCLUDE_PARAMETER_NAME='-e|--exclude' git-tagfilter --get-short-usage include-exclude filter 2>/dev/null) [-?|-h|--help] ..."
     printf 'Usage: %q %s\n' "$(basename "$1")" '... GIT-COMMAND [...]'
     printf 'Usage: %q %s\n' "$(basename "$1")" '... --keep-position GIT-COMMAND [... TAGRANGE ...]'
     printf 'Usage: %q %s\n' "$(basename "$1")" '... [-2 GIT-COMMAND ARG1|-3 GIT-COMMAND ARG1 ARG2|...] [...]'
@@ -26,8 +24,8 @@ printLongUsage()
     cat <<HELPDESCRIPTION
 Print / execute GIT-COMMAND with revisions of HEAD / the passed -r|--revision
 REVISION and the first tag or of two tags (with -o|--tag-offset N or
--d|--tag-delta N in between, matching -i|--include <pattern> or not -e|--exclude
-<pattern>)
+-d|--tag-delta N in between, matching -i|--include TAG-GLOB or not -e|--exclude
+EXCLUDE-GLOB)
 - appended as TAG2..(TAG1|REVISION)
 - replacing TAG1 and TAG2 argument(s) anywhere
 - replacing TAG1 and TAG2 in the following GIT-COMMAND and -(N-1) arguments
@@ -38,24 +36,19 @@ HELPDESCRIPTION
     cat <<HELPTEXT
     --annotated		Only consider annotated tags.
     --lightweight	Only consider lightweight tags.
-    -r|--revision REVISION
+    --revision|-r REVISION
 			Use REVISION instead of HEAD as the base revision.
     --tag-offset|-o N	Skips the first N tags; with 0, just skips HEAD|REVISION
 			as the base.
     --tag-delta|-d N	Skip N tags in between.
     --reverse		Swap TAG1 and TAG2 and change the default ordering to
 			(TAG1|REVISION)..TAG2
-    --include|-i <pattern>
-			Only consider tags matching <pattern>.
-    --exclude|-e <pattern>
-			Only consider tags not matching <pattern>. Takes
-			precedence over --include.
-    --version-tags-only	Only consider tags that are considered versions; i.e. do
-			not match the $EXCLUDED_TAGS_CONFIG_KEY config setting.
-    --no-version-tags	Omit tags that are considered versions.
     --sort-by-age	Sort by tag date (ascending, oldest first) instead of
 			the default version number sorting.
 HELPTEXT
+    GIT_TAGFILTER_INCLUDE_PARAMETER_NAME='--include|-i' \
+    GIT_TAGFILTER_EXCLUDE_PARAMETER_NAME='--exclude|-e' \
+	git-tagfilter --get-long-usage include-exclude filter 2>/dev/null
 }
 
 tagType=all
@@ -81,15 +74,25 @@ do
 			shift; tagOffset="${1?}"; shift;;
 	--tag-delta|-d)	shift; tagDelta="${1?}"; shift;;
 	--reverse)	shift; isReverse=t;;
-	--include|-i)	shift; tagtypeArgs+=(--list "$1"); shift;;
+
+	# Don't use "git-tagfilter --understand-for include-exclude --understands" here;
+	# we need to rename the parameter names.
+	--include|-i)	shift; tagtypeArgs+=(--list "${1:?}"); shift;;
 	--include=*)	tagtypeArgs+=(--list "${1#--include=}"); shift;;
 	-i*)		tagtypeArgs+=(--list "${1#-i}"); shift;;
 	--exclude|-e)	tagtypeArgs+=("$1" "${2?}"); shift; shift;;
 	--exclude=*|-e*)
 			tagtypeArgs+=("$1"); shift;;
-	--version-tags-only|--no-version-tags|--sort-by-age)
-			tagtypeArgs+=("$1"); shift;;
 	--)		break;;
+	-*)		if argCount=$(git-tagfilter --understand-for filter --understands "$@"); then
+			    tagtypeArgs+=("${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    args+=("$1"); shift
+			fi
+			;;
 	*)		args+=("$1"); shift;;
     esac
 done

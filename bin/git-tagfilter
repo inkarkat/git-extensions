@@ -1,0 +1,231 @@
+#!/bin/bash
+set -o pipefail
+shopt -qs extglob
+
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
+readonly EXCLUDED_TAGS_CONFIG_KEY='uptodate.excludedTags'
+readonly INCLUDED_TAGS_CONFIG_KEY='uptodate.includedTags'
+
+getShortUsage()
+{
+    local usageSep
+    [ $# -gt 0 ] || set -- ''
+    while [ $# -gt 0 ]
+    do
+	local hadTopic=
+	case "$1" in
+	    ''|include-exclude)
+		local includeParameterName="${GIT_TAGFILTER_INCLUDE_PARAMETER_NAME:--l|--list}"
+		local excludeParameterName="${GIT_TAGFILTER_EXCLUDE_PARAMETER_NAME:--e|--exclude}"
+		printf %s "${usageSep}${hadTopic:+ }" "[$includeParameterName TAG-GLOB [${includeParameterName%%|*} ...]] [$excludeParameterName EXCLUDE-GLOB [${excludeParameterName%%|*} ...]]"; hadTopic=t;;&
+	    ''|filter)
+		printf %s "${usageSep}${hadTopic:+ }" '[--version-tags-only|--no-version-tags]'; hadTopic=t;;&
+	    ''|select)
+		printf %s "${usageSep}${hadTopic:+ }" '[--first-only|--last-only]'; hadTopic=t;;&
+	    *)  [ "$hadTopic" ] || { echo "ERROR: Unknown short usage topic \"$1\"!" >&2; return 2; };;
+	esac
+	shift; usageSep=' '
+    done
+}
+getLongUsage()
+{
+    [ $# -gt 0 ] || set -- ''
+    while [ $# -gt 0 ]
+    do
+	local topic="$1"; shift
+	local hadTopic=
+	case "$topic" in
+	    ''|include-exclude)
+		cat <<HELPTEXT
+    ${GIT_TAGFILTER_INCLUDE_PARAMETER_NAME:---list|-l} TAG-GLOB	Consider ${GIT_TAGFILTER_ONLY-only }tags that match TAG-GLOB.
+    ${GIT_TAGFILTER_EXCLUDE_PARAMETER_NAME:---exclude|-e} EXCLUDE-GLOB
+			Omit tags matching EXCLUDE-GLOB. Takes precedence over
+			any passed TAG-GLOB.
+HELPTEXT
+		hadTopic=t
+		;;&
+	    ''|filter)
+		cat <<HELPTEXT
+    --version-tags-only	Consider ${GIT_TAGFILTER_ONLY-only }tags that are considered versions; i.e.
+			tags must match the $INCLUDED_TAGS_CONFIG_KEY config setting
+			(and any TAG-GLOB) and do not match the
+			$EXCLUDED_TAGS_CONFIG_KEY config setting (and any
+			EXCLUDE-GLOB).
+    --no-version-tags	Omit tags that are considered versions; i.e. tags must
+			match the $EXCLUDED_TAGS_CONFIG_KEY config setting (and any
+			TAG-GLOB) and do not match the $INCLUDED_TAGS_CONFIG_KEY
+			config setting (and any EXCLUDE-GLOB).
+HELPTEXT
+		hadTopic=t
+		;;&
+	    ''|select)
+		cat <<HELPTEXT
+    --first-only	Stop after the first matching tag.
+    --last-only		Only show the last matching tag.
+HELPTEXT
+		hadTopic=t
+		;;&
+	    *)  [ "$hadTopic" ] || { echo "ERROR: Unknown long usage topic \"$topic\"!" >&2; return 2; };;
+	esac
+    done
+}
+printShortUsage()
+{
+    # Note: short followed by long option; if the user knows the short one, they can
+    # skim the long one.
+    printf 'Usage: git tag... | [GIT_TAGFILTER_MULTI_COLUMN=1|t|true] %q %s\n' "$(basename "$1")" "$(getShortUsage '') [--] [TAG-GLOB ...] [-?|-h|--help]"
+}
+printUsage()
+{
+    # This is the short help when launched with no or incorrect arguments.
+    # It is printed to stderr to avoid accidental processing.
+    printShortUsage "$1" >&2
+    printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
+}
+printLongUsage()
+{
+    # This is the long "man page" when launched with the help argument.
+    # It is printed to stdout to allow paging with 'more'.
+    cat <<HELPDESCRIPTION
+List only those tags of the passed (annotated or lightweight) type.
+HELPDESCRIPTION
+    echo
+    printShortUsage "$1"
+    echo
+    getLongUsage ''
+    echo
+    cat <<HELPTEXT
+EXIT STATUS:
+    0	Tags were output.
+    1	No tags [matched the passed criteria].
+    2	Bad invocation, wrong or missing command-line arguments.
+HELPTEXT
+}
+
+filter=
+typeset -a patterns=()
+typeset -a priorityExcludedGlobs=()
+typeset -a priorityIncludedGlobs=()
+typeset -a excludedGlobs=()
+typeset -a includedGlobs=()
+typeset -a selector=()
+option() { :; }
+parameter() { :; }
+parameterToSep() { :; }
+argCount() { :; }
+endOfOptionsAndParameters() { :; }
+noUnderstand() { :; }
+typeset -A understandsSubtopics=()
+isUnderstandSubtopic() {
+    [ $# -gt 0 -a ${#understandsSubtopics[@]} -gt 0 ] || return 0
+    local subtopic; for subtopic
+    do
+	[ "${understandsSubtopics["$subtopic"]}" ] && return 0
+    done
+    return 1
+}
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
+	--get-short-usage)
+			shift; getShortUsage "$@"; exit $?;;
+	--get-long-usage)
+			shift; getLongUsage "$@"; exit $?;;
+	--understand-for)
+			shift; understandsSubtopics["$1"]=t; shift;;
+	--understands)	shift
+			option() { isUnderstandSubtopic "$@" || exit 1; printf 1; exit 0; }
+			parameter() { isUnderstandSubtopic "$@" || exit 1; printf 2; exit 0; }
+			parameterToSep() { argCount "$@"; }
+			argCount() { local argCount="${1:?}"; shift; isUnderstandSubtopic "$@" || exit 1; printf $argCount; exit 0; }
+			endOfOptionsAndParameters() { exit 99; }
+			noUnderstand() { exit 1; }
+			;;
+
+	--list|-l)	shift; filter='matcher'; patterns+=("$1"); shift; parameter include-exclude;;
+
+	--exclude|-e)	shift; excludedGlobs+=("${1:?}"); shift; filter='matcher'; parameter include-exclude;;
+	--exclude=*)	excludedGlobs+=("${1#--exclude=}"); shift; filter='matcher'; option include-exclude;;
+	-e*)		excludedGlobs+=("${1#-e}"); shift; filter='matcher'; option include-exclude;;
+	--version-tags-only)
+			shift
+			readarray -t excludedGlobs -O ${#excludedGlobs[@]} < <(git-wrapper config --get-all "$EXCLUDED_TAGS_CONFIG_KEY")
+			readarray -t includedGlobs -O ${#includedGlobs[@]} < <(git-wrapper config --get-all "$INCLUDED_TAGS_CONFIG_KEY")
+			filter='matcher'
+			option filter
+			;;
+	--no-version-tags)
+			shift
+			readarray -t priorityExcludedGlobs -O ${#priorityExcludedGlobs[@]} < <(git-wrapper config --get-all "$INCLUDED_TAGS_CONFIG_KEY")
+			readarray -t priorityIncludedGlobs -O ${#priorityIncludedGlobs[@]} < <(git-wrapper config --get-all "$EXCLUDED_TAGS_CONFIG_KEY")
+			filter='matcher'
+			option filter
+			;;
+
+	--first-only)	shift; selector=(sed -ne 1p); option select;;
+	--last-only)	shift; selector=(tail -n 1); option select;;
+
+	--)		endOfOptionsAndParameters; shift; break;;
+	-*)		noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)		endOfOptionsAndParameters; break;;
+    esac
+done
+if [ $# -gt 0 ]; then
+    filter='matcher'; patterns+=("$@"); set --
+fi
+
+matches()
+{
+    local tagName="${1?}"; shift
+    local isMatchOnEmpty="${1?}"; shift
+    [ $# -eq 0 ] && return $(( ${#isMatchOnEmpty} == 0 ))
+
+    local pattern; for pattern
+    do
+	case "$tagName" in
+	    @($pattern))	return 0;;
+	esac
+    done
+    return 1
+}
+
+matcher()
+{
+    local tagName remainder pattern
+    while IFS=$'\t' read -r tagName remainder	# Note: Always parsing as multi-column input; tag names should never contain whitespace.
+    do
+	if [ ${#priorityExcludedGlobs[@]} -gt 0 -o ${#priorityIncludedGlobs[@]} -gt 0 ] \
+	    && matches "$tagName" t "${priorityExcludedGlobs[@]}" \
+	    && ! matches "$tagName" '' "${priorityIncludedGlobs[@]}"
+	then
+	    # Skip priority-excluded, but only if the priority inclusion doesn't override the priority exclusion.
+	    continue
+	fi
+
+	matches "$tagName" '' "${excludedGlobs[@]}" \
+	    && continue
+
+	matches "$tagName" t "${includedGlobs[@]}" \
+	    || continue
+
+	! matches "$tagName" t "${patterns[@]}" \
+	    || printf '%s%s\n' "$tagName" "${remainder:+$'\t'}${remainder}"
+    done
+}
+
+typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS)
+typeset -a formatter=(column -s $'\t' -t)
+if [ ! -t 1 ]; then
+    pager=()
+    formatter=()
+fi
+[ "$GIT_TAGFILTER_MULTI_COLUMN" ] || formatter=()	# We only need formatting with multi-column output.
+
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
+eval "$filter ${filter:+|}" \
+    '"${selector[@]}"' "${selector:+|}" \
+    '"${formatter[@]}"' "${formatter:+|}" \
+    'outputOrError' \
+    "${pager:+|}" '"${pager[@]}"'

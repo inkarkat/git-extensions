@@ -1,15 +1,13 @@
 #!/bin/bash
 set -o pipefail
-shopt -qs extglob
 
-readonly EXCLUDED_TAGS_CONFIG_KEY='uptodate.excludedTags'
-readonly INCLUDED_TAGS_CONFIG_KEY='uptodate.includedTags'
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
 
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" 'all|annotated|lightweight [--with-ref] [-v|--verbose [-v]] [[-l|--list] <pattern> [...]] [-e|--exclude <pattern> [-e ...]] [--version-tags-only|--no-version-tags] [--sort-by-age] [--first-only|--last-only] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "all|annotated|lightweight [--with-ref] [-v|--verbose [-v]] [--sort-by-age] $(git-tagfilter --get-short-usage 2>/dev/null) [--] [TAG-GLOB ...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -32,20 +30,16 @@ HELPDESCRIPTION
     --with-ref		Include the commit hash.
     --verbose|-v	Show the tag message subject. If passed twice, show the
 			full tag message.
-    --exclude|-e <pattern>
-			Only print tags not matching <pattern>. Takes precedence
-			over any passed [-l|--list] <pattern>.
-    --version-tags-only	Only print tags that are considered versions; i.e. match
-			both -l|--list <pattern> and the $INCLUDED_TAGS_CONFIG_KEY
-			config setting and do not match the
-			$EXCLUDED_TAGS_CONFIG_KEY config setting.
-    --no-version-tags	Omit tags that are considered versions; i.e. match the
-			$INCLUDED_TAGS_CONFIG_KEY config setting and do not match
-			the $EXCLUDED_TAGS_CONFIG_KEY config setting.
     --sort-by-age	Sort by tag date (ascending, oldest first) instead of
 			the default version number sorting.
-    --first-only	Stop after the first matching tag.
-    --last-only		Only show the last matching tag.
+HELPTEXT
+    git-tagfilter --get-long-usage 2>/dev/null
+    echo
+    cat <<HELPTEXT
+EXIT STATUS:
+    0	Tags were output.
+    1	No tags [matched the passed criteria].
+    2	Bad invocation, wrong or missing command-line arguments.
 HELPTEXT
 }
 
@@ -63,13 +57,8 @@ esac; shift
 
 isWithRef=
 verboseFormat=
-filter=
-typeset -a patterns=()
-typeset -a explicitlyIncludedGlobs=()
-typeset -a excludedGlobs=()
-typeset -a includedGlobs=()
 sortField='version:refname'
-typeset -a selector=()
+typeset -a tagfilterArgs=()
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -85,81 +74,23 @@ do
 			    verboseFormat='%(contents:lines=99)' # XXX: %(contents) always adds a newline at the end, but mostly tags just have a subject and no body, so this would add a lot of empty lines for nothing. Cp. https://stackoverflow.com/a/26366791/813602
 			fi
 			;;
-	--list|-l)	shift; filter='matcher'; patterns+=("$1"); shift;;
-
-	--exclude|-e)	shift; excludedGlobs+=("${1:?}"); shift; filter='matcher';;
-	--exclude=*)	excludedGlobs+=("${1#--exclude=}"); shift; filter='matcher';;
-	-e*)		excludedGlobs+=("${1#-e}"); shift; filter='matcher';;
-	--version-tags-only)
-			shift
-			readarray -t excludedGlobs -O ${#excludedGlobs[@]} < <(git-wrapper config --get-all "$EXCLUDED_TAGS_CONFIG_KEY")
-			readarray -t includedGlobs -O ${#includedGlobs[@]} < <(git-wrapper config --get-all "$INCLUDED_TAGS_CONFIG_KEY")
-			filter='matcher'
-			;;
-	--no-version-tags)
-			shift
-			readarray -t excludedGlobs -O ${#excludedGlobs[@]} < <(git-wrapper config --get-all "$INCLUDED_TAGS_CONFIG_KEY")
-			readarray -t explicitlyIncludedGlobs -O ${#explicitlyIncludedGlobs[@]} < <(git-wrapper config --get-all "$EXCLUDED_TAGS_CONFIG_KEY")
-			filter='matcher'
-			;;
-
 	--sort-by-age)	shift; sortField='creatordate';;
-	--first-only)	shift; selector=(sed -ne 1p);;
-	--last-only)	shift; selector=(tail -n 1);;
 	--)		shift; break;;
-	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	-*)		if argCount=$(git-tagfilter --understands "$@"); then
+			    tagfilterArgs+=("${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			fi
+			;;
 	*)		break;;
     esac
 done
 if [ $# -gt 0 ]; then
-    filter='matcher'; patterns+=("$@"); set --
+    tagfilterArgs+=("$@"); set --
 fi
-
-matcher()
-{
-    local tagName remainder pattern
-    while IFS=$'\t' read -r tagName remainder
-    do
-	isExplicitlyIncluded=
-	for pattern in "${explicitlyIncludedGlobs[@]}"
-	do
-	    case "$tagName" in
-		@($pattern))	isExplicitlyIncluded=t; break;;
-	    esac
-	done
-
-	if [ ! "$isExplicitlyIncluded" ]; then
-	    for pattern in "${excludedGlobs[@]}"
-	    do
-		case "$tagName" in
-		    @($pattern))	continue 2;;
-		esac
-	    done
-	fi
-
-	if [ ${#includedGlobs[@]} -gt 0 ]; then
-	    isIncluded=
-	    for pattern in "${includedGlobs[@]}"
-	    do
-		case "$tagName" in
-		    @($pattern))    isIncluded=t; break;;
-		esac
-	    done
-	    [ "$isIncluded" ] || continue
-	fi
-
-	if [ ${#patterns[@]} -eq 0 ]; then
-	    printf '%s%s\n' "$tagName" "${remainder:+$'\t'}${remainder}"
-	else
-	    for pattern in "${patterns[@]}"
-	    do
-		case "$tagName" in
-		    @($pattern))    printf '%s%s\n' "$tagName" "${remainder:+$'\t'}${remainder}"; continue;;
-		esac
-	    done
-	fi
-    done
-}
 
 tagList()
 {
@@ -176,18 +107,11 @@ tagTypeFilter()
     awk --field-separator $'\t' -v tagType="$tagType" 'BEGIN { OFS="\t"; } $1 == tagType { $1 = ""; sub(OFS, ""); print; }'
 }
 
-typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS)
-typeset -a formatter=(column -s $'\t' -t)
-if [ ! -t 1 ]; then
-    pager=()
-    formatter=()
-fi
-[ "$isWithRef" -o -n "$verboseFormat" ] || formatter=()	# We only need formatting with multi-column output.
+[ "$isWithRef" -o -n "$verboseFormat" ] \
+    && export GIT_TAGFILTER_MULTI_COLUMN=t \
+    || export GIT_TAGFILTER_MULTI_COLUMN=
 
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
 eval tagList \
     "${tagType:+| tagTypeFilter}" \
-    "${filter:+|} $filter" \
-    "${selector:+|}" '"${selector[@]}"' \
-    "${formatter:+|}" '"${formatter[@]}"' \
-    '| outputOrError' \
-    "${pager:+|}" '"${pager[@]}"'
+    '| git-tagfilter "${tagfilterArgs[@]}"'

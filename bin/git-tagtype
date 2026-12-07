@@ -9,7 +9,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" 'all|annotated|lightweight [--with-ref] [-v|--verbose [-v]] [[-l|--list] <pattern> [...]] [-e|--exclude <pattern> [-e ...]] [--version-tags-only|--no-version-tags] [--sort-by-age] [--first-only|--last-only] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" 'all|annotated|lightweight [--with-ref] [-v|--verbose [-v]] [[-l|--list] GLOB [...]] [-e|--exclude GLOB [-e ...]] [--version-tags-only|--no-version-tags] [--sort-by-age] [--first-only|--last-only] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -32,16 +32,18 @@ HELPDESCRIPTION
     --with-ref		Include the commit hash.
     --verbose|-v	Show the tag message subject. If passed twice, show the
 			full tag message.
-    --exclude|-e <pattern>
-			Only print tags not matching <pattern>. Takes precedence
-			over any passed [-l|--list] <pattern>.
-    --version-tags-only	Only print tags that are considered versions; i.e. match
-			both -l|--list <pattern> and the $INCLUDED_TAGS_CONFIG_KEY
-			config setting and do not match the
-			$EXCLUDED_TAGS_CONFIG_KEY config setting.
-    --no-version-tags	Omit tags that are considered versions; i.e. match the
-			$INCLUDED_TAGS_CONFIG_KEY config setting and do not match
-			the $EXCLUDED_TAGS_CONFIG_KEY config setting.
+    --exclude|-e GLOB	Only print tags not matching GLOB. Takes precedence over
+			any passed [-l|--list] GLOB.
+    --version-tags-only	Only print tags that are considered versions; i.e. tags
+			must match the $INCLUDED_TAGS_CONFIG_KEY config setting
+			(and any -l|--list GLOB) and do not match the
+			$EXCLUDED_TAGS_CONFIG_KEY config setting (and any
+			-e|--exclude GLOB).
+    --no-version-tags	Omit tags that are considered versions; i.e. tags must
+			match the $EXCLUDED_TAGS_CONFIG_KEY config setting (and any
+			-l|--list GLOB) and do not match the
+			$INCLUDED_TAGS_CONFIG_KEY config setting (and any
+			-e|--exclude GLOB).
     --sort-by-age	Sort by tag date (ascending, oldest first) instead of
 			the default version number sorting.
     --first-only	Stop after the first matching tag.
@@ -65,7 +67,8 @@ isWithRef=
 verboseFormat=
 filter=
 typeset -a patterns=()
-typeset -a explicitlyIncludedGlobs=()
+typeset -a priorityExcludedGlobs=()
+typeset -a priorityIncludedGlobs=()
 typeset -a excludedGlobs=()
 typeset -a includedGlobs=()
 sortField='version:refname'
@@ -98,8 +101,8 @@ do
 			;;
 	--no-version-tags)
 			shift
-			readarray -t excludedGlobs -O ${#excludedGlobs[@]} < <(git-wrapper config --get-all "$INCLUDED_TAGS_CONFIG_KEY")
-			readarray -t explicitlyIncludedGlobs -O ${#explicitlyIncludedGlobs[@]} < <(git-wrapper config --get-all "$EXCLUDED_TAGS_CONFIG_KEY")
+			readarray -t priorityExcludedGlobs -O ${#priorityExcludedGlobs[@]} < <(git-wrapper config --get-all "$INCLUDED_TAGS_CONFIG_KEY")
+			readarray -t priorityIncludedGlobs -O ${#priorityIncludedGlobs[@]} < <(git-wrapper config --get-all "$EXCLUDED_TAGS_CONFIG_KEY")
 			filter='matcher'
 			;;
 
@@ -120,22 +123,27 @@ matcher()
     local tagName remainder pattern
     while IFS=$'\t' read -r tagName remainder
     do
-	isExplicitlyIncluded=
-	for pattern in "${explicitlyIncludedGlobs[@]}"
+	for pattern in "${priorityExcludedGlobs[@]}"
 	do
 	    case "$tagName" in
-		@($pattern))	isExplicitlyIncluded=t; break;;
+		@($pattern))
+		    local pattern2; for pattern2 in "${priorityIncludedGlobs[@]}"
+		    do
+			case "$tagName" in
+			    @($pattern2))	break 2;;   # We want this one; the priority inclusion overrides the priority exclusion.
+			esac
+		    done
+		    continue 2	# Skip priority excluded.
+		    ;;
 	    esac
 	done
 
-	if [ ! "$isExplicitlyIncluded" ]; then
-	    for pattern in "${excludedGlobs[@]}"
-	    do
-		case "$tagName" in
-		    @($pattern))	continue 2;;
-		esac
-	    done
-	fi
+	for pattern in "${excludedGlobs[@]}"
+	do
+	    case "$tagName" in
+		@($pattern))	continue 2;;
+	    esac
+	done
 
 	if [ ${#includedGlobs[@]} -gt 0 ]; then
 	    isIncluded=

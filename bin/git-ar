@@ -3,9 +3,6 @@ set -o pipefail
 
 ${DEBUG:+eval $(debugtrace -o $- -- "$@")}
 
-readonly EXCLUDED_TAGS_CONFIG_KEY='uptodate.excludedTags'
-readonly INCLUDED_TAGS_CONFIG_KEY='uptodate.includedTags'
-
 getShortUsage()
 {
     local usageSep
@@ -19,7 +16,7 @@ getShortUsage()
 	    ''|sources)
 		printf %s "${usageSep}${hadTopic:+ }" '[--local|-r|(--remote REMOTE [--remote ...])]'; hadTopic=t;;&
 	    ''|filter)
-		printf %s "${usageSep}${hadTopic:+ }" '[--branch-glob BRANCH-GLOB [--branch-glob ...]] [--tag-type all|annotated|lightweight] [--tag-glob TAG-GLOB [--tag-glob ...]] [--tag-exclude GLOB [--tag-exclude ...]] [--version-tags-only|--no-version-tags] '; hadTopic=t;;&
+		printf %s "${usageSep}${hadTopic:+ }" "[--branch-glob BRANCH-GLOB [--branch-glob ...]] [--tag-type all|annotated|lightweight] [--tag-glob TAG-GLOB [--tag-glob ...]] [--tag-exclude GLOB [--tag-exclude ...]] $(git-tagfilter --get-short-usage filter 2>/dev/null) "; hadTopic=t;;&
 	    *)  [ "$hadTopic" ] || { echo "ERROR: Unknown short usage topic \"$1\"!" >&2; return 2; };;
 	esac
 	shift; usageSep=' '
@@ -59,17 +56,8 @@ HELPTEXT
     --tag-glob TAG-GLOB	Consider ${GIT_AR_ONLY-only }tags that match TAG-GLOB(s).
     --tag-exclude GLOB	Consider ${GIT_AR_ONLY-only }tags not matching GLOB. Takes
 			precedence over any passed --tag-glob TAG-GLOB.
-    --version-tags-only	Consider ${GIT_AR_ONLY-only }tags that are considered versions; i.e.
-			tags must match the $INCLUDED_TAGS_CONFIG_KEY config setting
-			(and any --tag-glob TAG-GLOB) and do not match the
-			$EXCLUDED_TAGS_CONFIG_KEY config setting (and any
-			--tag-exclude GLOB).
-    --no-version-tags	Omit tags that are considered versions; i.e. tags must
-			match the $EXCLUDED_TAGS_CONFIG_KEY config setting (and any
-			--tag-glob TAG-GLOB) and do not match the
-			$INCLUDED_TAGS_CONFIG_KEY config setting (and any
-			--tag-exclude GLOB).
 HELPTEXT
+		GIT_TAGFILTER_ONLY="${GIT_AR_ONLY-only }" git-tagfilter --get-long-usage filter 2>/dev/null
 		hadTopic=t
 		;;&
 	    *)  [ "$hadTopic" ] || { echo "ERROR: Unknown long usage topic \"$topic\"!" >&2; return 2; };;
@@ -177,11 +165,18 @@ do
 	--tag-type)	shift; tagType="${1:?}"; shift; parameter filter;;
 	--tag-glob)	shift; tagtypeArgs+=(--list "${1:?}"); shift; parameter filter;;
 	--tag-exclude)	shift; tagtypeArgs+=(--exclude "${1:?}"); shift; parameter filter;;
-	--version-tags-only|--no-version-tags)
-			tagtypeArgs+=("$1"); shift; option filter;;
 
 	--)		endOfOptionsAndParameters; shift; break;;
-	-*)		noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	-*)		if argCount=$(git-tagfilter --understand-for filter --understands "$@"); then
+			    tagtypeArgs+=("${@:1:argCount}")
+			    shift $argCount
+			    argCount $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			fi
+			;;
 	*)		endOfOptionsAndParameters; break;;
     esac
 done

@@ -118,54 +118,42 @@ if [ $# -gt 0 ]; then
     filter='matcher'; patterns+=("$@"); set --
 fi
 
+matches()
+{
+    local tagName="${1?}"; shift
+    local isMatchOnEmpty="${1?}"; shift
+    [ $# -eq 0 ] && return $(( ${#isMatchOnEmpty} == 0 ))
+
+    local pattern; for pattern
+    do
+	case "$tagName" in
+	    @($pattern))	return 0;;
+	esac
+    done
+    return 1
+}
+
 matcher()
 {
     local tagName remainder pattern
     while IFS=$'\t' read -r tagName remainder
     do
-	for pattern in "${priorityExcludedGlobs[@]}"
-	do
-	    case "$tagName" in
-		@($pattern))
-		    local pattern2; for pattern2 in "${priorityIncludedGlobs[@]}"
-		    do
-			case "$tagName" in
-			    @($pattern2))	break 2;;   # We want this one; the priority inclusion overrides the priority exclusion.
-			esac
-		    done
-		    continue 2	# Skip priority excluded.
-		    ;;
-	    esac
-	done
-
-	for pattern in "${excludedGlobs[@]}"
-	do
-	    case "$tagName" in
-		@($pattern))	continue 2;;
-	    esac
-	done
-
-	if [ ${#includedGlobs[@]} -gt 0 ]; then
-	    isIncluded=
-	    for pattern in "${includedGlobs[@]}"
-	    do
-		case "$tagName" in
-		    @($pattern))    isIncluded=t; break;;
-		esac
-	    done
-	    [ "$isIncluded" ] || continue
+	if [ ${#priorityExcludedGlobs[@]} -gt 0 -o ${#priorityIncludedGlobs[@]} -gt 0 ] \
+	    && matches "$tagName" t "${priorityExcludedGlobs[@]}" \
+	    && ! matches "$tagName" '' "${priorityIncludedGlobs[@]}"
+	then
+	    # Skip priority-excluded, but only if the priority inclusion doesn't override the priority exclusion.
+	    continue
 	fi
 
-	if [ ${#patterns[@]} -eq 0 ]; then
-	    printf '%s%s\n' "$tagName" "${remainder:+$'\t'}${remainder}"
-	else
-	    for pattern in "${patterns[@]}"
-	    do
-		case "$tagName" in
-		    @($pattern))    printf '%s%s\n' "$tagName" "${remainder:+$'\t'}${remainder}"; continue;;
-		esac
-	    done
-	fi
+	matches "$tagName" '' "${excludedGlobs[@]}" \
+	    && continue
+
+	matches "$tagName" t "${includedGlobs[@]}" \
+	    || continue
+
+	! matches "$tagName" t "${patterns[@]}" \
+	    || printf '%s%s\n' "$tagName" "${remainder:+$'\t'}${remainder}"
     done
 }
 

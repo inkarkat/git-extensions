@@ -1,13 +1,13 @@
 #!/bin/bash
 set -o pipefail
 
-readonly EXCLUDED_TAGS_CONFIG_KEY='uptodate.excludedTags'
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
 
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "${remote:-REMOTE} all|annotated|lightweight [--with-ref] [[-l|--list] <pattern> [...]] [-e|--exclude <pattern> [-e ...]] [--version-tags-only|--no-version-tags] [--sort-by-age] [--first-only|--last-only] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "${remote:-REMOTE} all|annotated|lightweight [--with-ref] [--sort-by-age] $(git-tagfilter --get-short-usage 2>/dev/null) [--] [TAG-GLOB ...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -21,25 +21,28 @@ printLongUsage()
     # This is the long "man page" when launched with the help argument.
     # It is printed to stdout to allow paging with 'more'.
     cat <<HELPDESCRIPTION
-List all / only those tags of the passed (annotated or lightweight) type in ${remote:-REMOTE}.
+List all / only those tags of the passed (annotated or lightweight) type in
+${remote:-REMOTE}.
 HELPDESCRIPTION
     echo
     printShortUsage "$1"
     echo
     cat <<HELPTEXT
     --with-ref		Include the commit hash.
-    --exclude|-e <pattern>
-			Only print tags not matching <pattern>.
-    --version-tags-only	Only print tags that are considered versions; i.e. do
-			not match the $EXCLUDED_TAGS_CONFIG_KEY config setting.
-    --no-version-tags	Omit tags that are considered versions.
     --sort-by-age	Sort by tag date (ascending, oldest first) instead of
 			the default version number sorting. Note: Corresponding
 			commits must have been fetched already for this to work.
-    --first-only	Stop after the first matching tag.
-    --last-only		Only show the last matching tag.
+HELPTEXT
+    git-tagfilter --get-long-usage 2>/dev/null
+    echo
+    cat <<HELPTEXT
+EXIT STATUS:
+    0	Tags were output.
+    1	No tags [matched the passed criteria].
+    2	Bad invocation, wrong or missing command-line arguments.
 HELPTEXT
 }
+
 case "$1" in
     --help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
     --no-color|--color=*)
@@ -57,12 +60,10 @@ case "$1" in
     lightweight)	tagType=commit;;
     *)			printf >&2 'ERROR: Invalid tag type %s; must be either all, annotated, or lightweight.\n' "$1"; exit 2;;
 esac; shift
+
 isWithRef=
-filter=
-typeset -a patterns=()
-typeset -a excludedPatterns=()
 sortField='version:refname'
-typeset -a selector=()
+typeset -a tagfilterArgs=()
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -71,55 +72,24 @@ do
 			shift;;
 	--color)	shift; shift;;
 	--with-ref)	shift; isWithRef=t;;
-	--list|-l)	shift; filter='matcher'; patterns+=("$1"); shift;;
-
-	--exclude|-e)	shift; excludedPatterns+=("${1:?}"); shift; filter='matcher';;
-	--exclude=*)	excludedPatterns+=("${1#--exclude=}"); shift; filter='matcher';;
-	-e*)		excludedPatterns+=("${1#-e}"); shift; filter='matcher';;
-	--version-tags-only)
-			shift
-			readarray -t excludedPatterns -O ${#excludedPatterns[@]} < <(git-wrapper config --get-all "$EXCLUDED_TAGS_CONFIG_KEY")
-			filter='matcher'
-			;;
-	--no-version-tags)
-			shift
-			readarray -t patterns -O ${#patterns[@]} < <(git-wrapper config --get-all "$EXCLUDED_TAGS_CONFIG_KEY")
-			filter='matcher'
-			;;
-
 	--sort-by-age)	shift; sortField='creatordate';;
-	--first-only)	shift; selector=(sed -ne 1p);;
-	--last-only)	shift; selector=(tail -n 1);;
+	--)		shift; break;;
+	-*)		if argCount=$(git-tagfilter --understands "$@"); then
+			    tagfilterArgs+=("${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			fi
+			;;
 	*)		break;;
     esac
 done
 if [ $# -gt 0 ]; then
-    filter='matcher'; patterns+=("$@"); set --
+    tagfilterArgs+=("$@"); set --
 fi
 
-matcher()
-{
-    local tagName pattern
-    while IFS=$'\n' read -r tagName
-    do
-	for pattern in "${excludedPatterns[@]}"
-	do
-	    case "$tagName" in
-		$pattern)   continue 2;;
-	    esac
-	done
-	if [ ${#patterns[@]} -eq 0 ]; then
-	    printf '%s\n' "$tagName"
-	else
-	    for pattern in "${patterns[@]}"
-	    do
-		case "$tagName" in
-		    $pattern)   printf '%s\n' "$tagName"; continue;;
-		esac
-	    done
-	fi
-    done
-}
 tagtype()
 {
     git ls-remote --tags --sort="$sortField" "$remote" \
@@ -152,16 +122,10 @@ END {
 '
 }
 
-typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS)
-typeset -a formatter=(column -s $'\t' -t)
-if [ ! -t 1 ]; then
-    pager=()
-    formatter=()
-fi
-[ "$isWithRef" ] || formatter=()	# We only need formatting with multi-column output.
+[ "$isWithRef" -o -n "$verboseFormat" ] \
+    && export GIT_TAGFILTER_MULTI_COLUMN=t \
+    || export GIT_TAGFILTER_MULTI_COLUMN=
 
-eval tagtype \
-    "${filter:+|} $filter" \
-    "${selector:+|}" '"${selector[@]}"' \
-    "${formatter:+|}" '"${formatter[@]}"' \
-    "${pager:+|}" '"${pager[@]}"'
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
+tagtype \
+    | git-tagfilter "${tagfilterArgs[@]}"

@@ -1,26 +1,48 @@
 #!/bin/bash
 shopt -qs extglob
 
-readonly generalArgs='[--annotated-only] [-m|--match <pattern> [-m ...]] [-e|--exclude <pattern> [-e ...]] [--version-tags-only|--no-version-tags]'
+readonly generalArgs="[--annotated-only] $(GIT_TAGFILTER_INCLUDE_PARAMETER_NAME='-i|--include' GIT_TAGFILTER_EXCLUDE_PARAMETER_NAME='-e|--exclude' git-tagfilter --get-short-usage include-exclude filter 2>/dev/null)"
 getShortUsage()
 {
     printf %s "$generalArgs"
 }
+getLongUsage()
+{
+    GIT_TAGFILTER_INCLUDE_PARAMETER_NAME='--include|-i' \
+    GIT_TAGFILTER_EXCLUDE_PARAMETER_NAME='--exclude|-e' \
+	git-tagfilter --get-long-usage include-exclude filter 2>/dev/null
+}
 printUsage()
 {
-    cat <<HELPTEXT
+    # This is the short help when launched with no or incorrect arguments.
+    # It is printed to stderr to avoid accidental processing.
+    printShortUsage "$1" >&2
+    printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
+}
+printLongUsage()
+{
+    cat <<HELPDESCRIPTION
 Show the most recent tag (only one if a commit has multiple tags) [starting from
 <commit>].
-HELPTEXT
+HELPDESCRIPTION
     echo
     printf 'Usage: %q %s\n' "$(basename "$1")" "$generalArgs [--] [[-r|--revision] <commit>] [-?|-h|--help]"
+    echo
+    cat <<HELPTEXT
+    --annotated-only	Show only annotated tags (default is to show all tags).
+HELPTEXT
+    getLongUsage
+    cat <<HELPTEXT
+    --revision|-r <commit>
+			Select the starting commit (default is HEAD).
+HELPTEXT
 }
 
 hasRef=
 ref=
 typeset -a describeAnnotatedOnlyArgs=(--tags)
 tagType='all'
-typeset -a tagFilterArgs=()
+typeset -a tagtypeArgs=()
 option() { :; }
 parameter() { :; }
 parameterToSep() { :; }
@@ -39,9 +61,11 @@ isUnderstandSubtopic() {
 while [ $# -ne 0 ]
 do
     case "$1" in
-	--help|-h|-\?)	shift; printUsage "$0"; exit 0;;
+	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
 	--get-short-usage)
 			shift; getShortUsage "$@"; exit $?;;
+	--get-long-usage)
+			shift; getLongUsage "$@"; exit $?;;
 	--understand-for)
 			shift; understandsSubtopics["$1"]=t; shift;;
 	--understands)	shift
@@ -59,15 +83,27 @@ do
 	--annotated-only)
 			shift; describeAnnotatedOnlyArgs=(); tagType='annotated'; option general;;
 
-	--match|-m)	shift; tagFilterArgs+=("${1:?}"); shift; parameter general;;
-	--match=*|-m=*)	tagFilterArgs+=("${1#*=}"); shift; option general;;
-	--exclude|-e)	tagFilterArgs+=("$1" "${2:?}"); shift; shift; parameter general;;
-	--exclude=*|-e*|--version-tags-only|--no-version-tags)
-			tagFilterArgs+=("$1"); shift; option general;;
+	# Don't use "git-tagfilter --understand-for include-exclude --understands" here;
+	# we need to rename the parameter names.
+	--include|-i)	shift; tagtypeArgs+=(--list "${1:?}"); shift; parameter general;;
+	--include=*)	tagtypeArgs+=(--list "${1#--include=}"); shift; option general;;
+	-i*)		tagtypeArgs+=(--list "${1#-i}"); shift; option general;;
+	--exclude|-e)	tagtypeArgs+=("$1" "${2?}"); shift; shift; parameter general;;
+	--exclude=*|-e*)
+			tagtypeArgs+=("$1"); shift; option general;;
 	--revision|-r)	shift; ref="${1:?}"; shift; hasRef=t; parameter revision;;
 
 	--)		endOfOptionsAndParameters; break;;
-	-*)		noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	-*)		if argCount=$(git-tagfilter --understand-for filter --understands "$@"); then
+			    tagtypeArgs+=("${@:1:argCount}")
+			    shift $argCount
+			    argCount $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			fi
+			;;
 	*)		endOfOptionsAndParameters; break;;
     esac
 done
@@ -85,12 +121,12 @@ case $# in
 esac
 
 typeset -a describeFilterArgs=()
-if [ "${#tagFilterArgs[@]}" -gt 0 ]; then
+if [ "${#tagtypeArgs[@]}" -gt 0 ]; then
     # Need to resolve all candidate tags and pass that to "git describe" because
     # --no-version-tags requires a precedence of include patterns over exclude that
     # isn't available and because we support extended globs (through external
     # globbing) whereas "git describe" only has simple glob(7) patterns.
-    readarray -t candidateTags < <(git-tagtype "$tagType" "${tagFilterArgs[@]}")
+    readarray -t candidateTags < <(git-tagtype "$tagType" "${tagtypeArgs[@]}")
 
     # Abort when there are no candidates; otherwise the search would target all tags
     # and return the most recent one.

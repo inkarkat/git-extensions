@@ -1,0 +1,100 @@
+#!/bin/bash
+shopt -qs extglob
+
+printShortUsage()
+{
+    # Note: short followed by long option; if the user knows the short one, they can
+    # skim the long one.
+    [ "$isRemove" ] \
+	&& local args='<old-name> <new-name>' \
+	|| local args='<source-name> <destination-name>'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[--global|--system|--local|--worktree|-f|--file <config-file>|--blob <blob>] $args [-?|-h|--help]"
+}
+printUsage()
+{
+    # This is the short help when launched with no or incorrect arguments.
+    # It is printed to stderr to avoid accidental processing.
+    printShortUsage "$1" >&2
+    printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
+}
+printLongUsage()
+{
+    # This is the long "man page" when launched with the help argument.
+    # It is printed to stdout to allow paging with 'more'.
+    [ "$isRemove" ] \
+	&& local action='Rename' \
+	|| local action='Copy'
+    cat <<HELPDESCRIPTION
+$action the given configuration key to a new name (within the same scope).
+HELPDESCRIPTION
+    echo
+    printShortUsage "$1"
+}
+
+isRemove=t
+typeset -a scopeArgs=()
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
+	--copy)		shift; isRemove=;;
+	--@(global|system|local|worktree))
+			scopeArgs+=("$1"); shift;;
+	--blob|--file|-f)
+			scopeArgs+=("$1" "${2:?}"); shift; shift;;
+	--)		shift; break;;
+	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)		break;;
+    esac
+done
+if [ $# -ne 2 ]; then
+    printUsage "$0"
+    exit 2
+fi >&2
+sourceKey="${1:?}"; shift
+targetKey="${1:?}"; shift
+
+scope=
+if [ ${#scopeArgs[@]} -eq 0 ]; then
+    for scope in local worktree global system	# Note: worktree config is read _after_ local config.
+    do
+	if git-wrapper config get --$scope "$sourceKey" >/dev/null 2>&1; then
+	    scopeArgs=(--$scope)
+	    break
+	fi
+    done
+    if [ ${#scopeArgs[@]} -eq 0 ]; then
+	printf >&2 'ERROR: Source key %s not found in any scope.\n' "$sourceKey"
+	exit 1
+    fi
+fi
+
+if git-wrapper config get "${scopeArgs[@]}" "$targetKey" >/dev/null 2>&1; then
+    printf >&2 'ERROR: Target key %s already exists.\n' "$targetKey"
+    exit 1
+fi
+
+readarray -d '' -t values < <(git-wrapper config get "${scopeArgs[@]}" --all --null "$sourceKey"; printf '%d\0' "$?")	# Exit status from the process substitution is lost; return the actual exit status via an appended additional record.
+if [ ${values[-1]} -ne 0 ]; then
+    printf >&2 'ERRROR: Failed to read source key: %s\n' "$sourceKey"
+    exit ${values[-1]}
+fi
+unset 'values[-1]'
+
+status=0
+for value in "${values[@]}"
+do
+    git-wrapper config set "${scopeArgs[@]}" --append "$targetKey" "$value" || status=$?
+done
+[ $status -eq 0 ] || exit $status
+
+if [ "$isRemove" ]; then
+    git-wrapper config unset "${scopeArgs[@]}"  --all "$sourceKey" || exit $?
+fi
+
+if [ -n "$scope" ]; then
+    [ "$isRemove" ] \
+	&& action='Renamed' \
+	|| action='Copied'
+    printf '%s key %s to %s in %s scope.\n' "$action" "$sourceKey" "$targetKey" "$scope"
+fi

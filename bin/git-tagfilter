@@ -46,16 +46,23 @@ HELPTEXT
 		hadTopic=t
 		;;&
 	    ''|filter)
+		typeset -a excludedGlobs=(); readarray -t excludedGlobs < <(git-wrapper config --get-all "$EXCLUDED_TAGS_CONFIG_KEY")
+		typeset -a includedGlobs=(); readarray -t includedGlobs < <(git-wrapper config --get-all "$INCLUDED_TAGS_CONFIG_KEY")
+		local versionIncludeGlobs="$(joinBy '|' "${includedGlobs[@]}")"
+		local versionExcludeGlobs="$(joinBy '|' "${excludedGlobs[@]}")"
+		if [ -z "$versionIncludeGlobs" -a -z "$versionExcludeGlobs" ]; then
+		    versionIncludeGlobs='any configured inclusion'
+		    versionExcludeGlobs='any configured exclusion'
+		fi
 		cat <<HELPTEXT
     --version-tags-only	Consider ${GIT_TAGFILTER_ONLY-only }tags that are considered versions; i.e.
-			tags must match the $INCLUDED_TAGS_CONFIG_KEY config setting
-			(and any TAG-GLOB) and do not match the
-			$EXCLUDED_TAGS_CONFIG_KEY config setting (and any
-			EXCLUDE-GLOB).
+			tags must match $versionIncludeGlobs
+			${versionIncludeGlobs:+(and }any TAG-GLOB${versionIncludeGlobs:+)} and do not match
+			$versionExcludeGlobs ${versionExcludeGlobs:+(and }any EXCLUDE-GLOB${versionExcludeGlobs:+)}.
     --no-version-tags	Omit tags that are considered versions; i.e. tags must
-			match the $EXCLUDED_TAGS_CONFIG_KEY config setting (and any
-			TAG-GLOB) and do not match the $INCLUDED_TAGS_CONFIG_KEY
-			config setting (and any EXCLUDE-GLOB).
+			match any TAG-GLOB and not match any EXCLUDE-GLOB${versionIncludeGlobs:+ and
+			not match }${versionIncludeGlobs}${versionIncludeGlobs:+${versionExcludeGlobs:+
+			except if they do match }${versionExcludeGlobs}}.
 HELPTEXT
 		hadTopic=t
 		;;&

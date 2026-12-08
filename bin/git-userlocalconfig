@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+shopt -qs extglob
 
 printUsage()
 {
@@ -10,13 +10,23 @@ HELPTEXT
     echo
     printf 'Usage: %q %s\n' "$(basename "$1")" 'CONFIG-ARGS [...] [-?|-h|--help]'
 }
-case "$1" in
-    --help|-h|-\?)	shift; printUsage "$0"; exit 0;;
-    --no-color|--color=*)
+
+typeset -a action=()
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	shift; printUsage "$0"; exit 0;;
+	--no-color|--color=*)
 			shift;;
-    --color)		shift; shift;;
-esac
+	--color)	shift; shift;;
+	[[:alpha:]]*([-[[:alnum:]]))
+			action+=("$1"); shift;;
+	--)		shift; break;;
+	*)		break;;
+    esac
+done
+
 
 readonly BASEDIR=~/.local
 [ -d "$BASEDIR" ] || mkdir --parents -- "$BASEDIR" || exit $?
-exec git config --file "${BASEDIR}/.gitconfig" "$@"
+exec git config "${action[@]}" --file "${BASEDIR}/.gitconfig" "$@"

@@ -22,7 +22,7 @@ getShortUsage()
 	    ''|filter)
 		printf %s "${usageSep}${hadTopic:+ }" '[--version-tags-only|--no-version-tags]'; hadTopic=t;;&
 	    ''|select)
-		printf %s "${usageSep}${hadTopic:+ }" '[--first-only|--last-only]'; hadTopic=t;;&
+		printf %s "${usageSep}${hadTopic:+ }" '[--first-only|--last-only|--unique-match]'; hadTopic=t;;&
 	    *)  [ "$hadTopic" ] || { echo "ERROR: Unknown short usage topic \"$1\"!" >&2; return 2; };;
 	esac
 	shift; usageSep=' '
@@ -63,6 +63,7 @@ HELPTEXT
 		cat <<HELPTEXT
     --first-only	Stop after the first matching tag.
     --last-only		Only show the last matching tag.
+    --unique-match	Only show a tag if it is the sole matching tag.
 HELPTEXT
 		hadTopic=t
 		;;&
@@ -166,6 +167,7 @@ do
 
 	--first-only)	shift; selector=(sed -ne 1p); option select;;
 	--last-only)	shift; selector=(tail -n 1); option select;;
+	--unique-match)	shift; selector=(multiLineSuppressAndError); option select;;
 
 	--)		endOfOptionsAndParameters; shift; break;;
 	-*)		noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;

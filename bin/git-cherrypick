@@ -2,7 +2,7 @@
 set -o pipefail
 shopt -qs extglob
 
-readonly INCLUDED_TAGS_CONFIG_KEY='cherrypick.includedTags'
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
 
 printUsage()
 {
@@ -54,6 +54,7 @@ typeset -a filespecs=()
 typeset -a commitIds=()
 typeset -a contextualizedCommitIds=()
 typeset -a contextualizedShortCommitIds=()
+typeset -a allVersionTags=()
 lastArg="${!#}"
 while [ -n "$lastArg" ]
 do
@@ -70,20 +71,17 @@ do
 	    repoContext="$([ -z "$lastFilespec" ] || gitInWorkingCopy "$lastFilespec" userrepo 2>/dev/null)"
 	    contextualizedCommitIds=("${repoContext}${repoContext:+@}${commitId}" "${contextualizedCommitIds[@]}")
 
-	    readarray -t includedGlobs < <(gitInWorkingCopy "$lastFilespec" config --get-all "$INCLUDED_TAGS_CONFIG_KEY")
-	    if [ ${#includedGlobs[@]} -gt 0 ] \
-		&& readarray -t tags < <(gitInWorkingCopy "$lastFilespec" tag --points-at "$commitId" --list) \
-		&& [ ${#tags[@]} -gt 0 ] \
-		&& uniqueMatch="$(globmatch --values --unique-match "${includedGlobs[@]}" -- "${tags[@]}")" \
-		&& [ -n "$uniqueMatch" ]
-	    then
-		# XXX: "git tag --list" already supports globs, but not the GNU glob extensions.
-		# My globmatch can also directly assert a single unique match for us.
+	if uniqueMatch="$(
+	    gitInWorkingCopy "$lastFilespec" tag --points-at "$commitId" --list \
+		| gitInWorkingCopy "lastFilespec" tagfilter --version-tags-only --unique-match
+	    )"
+	then
 		shortCommitRef="$uniqueMatch"
 	    else
 		shortCommitRef="$(gitInWorkingCopy "$lastFilespec" commitid --short -- "$lastArg")"
 	    fi
 	    contextualizedShortCommitIds=("${repoContext}${repoContext:+@}${shortCommitRef}" "${contextualizedShortCommitIds[@]}")
+	    readarray -O ${#allVersionTags[@]} -t allVersionTags < <(gitInWorkingCopy "$lastFilespec" taglist --version-tags-only)
 	fi
     else
 	break
@@ -97,11 +95,12 @@ if [ ${#commitIds[@]} -eq 0 ]; then
     exit 1
 fi
 
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
 if [ "$isSkipCommit" ]; then
     : ${GIT_CHERRYPICK_REFERENCE_REFERRER:=cp.}
     {
 	refGlob='+([0-9A-Fa-f])'
-	[ ${#includedGlobs[@]} -eq 0 ] || refGlob="@(${refGlob}|$(joinBy '|' "${includedGlobs[@]}"))"
+	[ ${#allVersionTags[@]} -eq 0 ] || refGlob="@(${refGlob}|$(printf '%s\n' "${allVersionTags[@]}" | sort --unique | joinBy --prefix "'" --suffix "'" - "'|'"))"
 	IFS=$'\n' read -r titleLine
 	titleLine="${titleLine% (${GIT_CHERRYPICK_REFERENCE_REFERRER}${GIT_CHERRYPICK_REFERENCE_REFERRER:+ }?(+([^ ])@)${refGlob}*(, +([^ ])@)${refGlob})}"
 	remainingLines="$(cat)"

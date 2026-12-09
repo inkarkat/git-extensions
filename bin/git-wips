@@ -16,7 +16,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--submodules|--all-submodules [--submodule-color=(always|auto|never)]] [--no-submodule-recurse] [--filter-worktree-duplicates] [-a|--all] [-d|--with-duration] [-v|--verbose] [-q|--quiet|--color=(always|auto|never)|--no-color] [(+|-)(empty|dirty|private|stashed|wipcommit|nonpermanentcommit|nonmaster|mergedbr|stalebr|todo|noremote|outgoing|incoming|fallenbehind|behind|behindtags|unmergeddownstream|downstreambranches|inactivefork|stalestable) ...] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--submodules|--all-submodules [--submodule-color=(always|auto|never)]] [--no-submodule-recurse] [--filter-worktree-duplicates] [-a|--all] [-d|--with-duration] [-v|--verbose] [-q|--quiet|--color=(always|auto|never)|--no-color] [(+|-)(empty|dirty|private|stashed|wipcommit|nonpermanentcommit|nonmaster|mergedbr|stalebr|todo|noremote|outgoing|incoming|fallenbehind|behind|behindtags|unmergeddownstream|downstreambranches|stranded|inactivefork|stalestable) ...] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -103,6 +103,9 @@ deselected (from all checks on offer) via -name.
 - downstreambranches:
 	    a branch that only exists in origin, but not upstream; may represent
 	    concurrent work or a pull request
+- stranded: upstream has been archived or hasn't seen any updates for quite a
+	    while (and therefore should be replaced with an active fork,
+	    removed, or at least renamed)
 - inactivefork:
 	    my GitHub clone is up-to-date with upstream, has no non-master
 	    branches, and therefore can be archived (made read-only).
@@ -114,8 +117,8 @@ CONFIGURATION:
 - $DEFAULTS_CONFIG_KEY
     A multi-valued list of default command-line arguments.
 - $EXCLUSIONS_CONFIG_KEY
-    A multi-valued list checks to exclude (even if explicitly requested on the
-    command line).
+    A multi-valued list of checks to exclude (even if explicitly requested on
+    the command line).
 HELPTEXT
 }
 
@@ -171,7 +174,7 @@ fi
 
 isFirst=t
 # See also git-progresswips
-declare -A checks=([empty]=t [dirty]=t [private]=t [stashed]=t [wipcommit]=t [nonpermanentcommit]=t [nonmaster]=t [mergedbr]=t [stalebr]=t [todo]=t [noremote]=t [outgoing]=t [incoming]=t [fallenbehind]=t [behind]=t [behindtags]=t [unmergeddownstream]=t [downstreambranches]=t [inactivefork]=t [stalestable]=t)
+declare -A checks=([empty]=t [dirty]=t [private]=t [stashed]=t [wipcommit]=t [nonpermanentcommit]=t [nonmaster]=t [mergedbr]=t [stalebr]=t [todo]=t [noremote]=t [outgoing]=t [incoming]=t [fallenbehind]=t [behind]=t [behindtags]=t [unmergeddownstream]=t [downstreambranches]=t [stranded]=t [inactivefork]=t [stalestable]=t)
 while [ $# -gt 0 ]
 do
     case "$1" in
@@ -300,7 +303,7 @@ getMasterBranch()
 
 if [ "$isFilterWorktreeDuplicates" ] && git-isworktree; then
     # These checks are independent of the current worktree / current branch:
-    unset 'checks[stashed]' 'checks[noremote]' 'checks[unmergeddownstream]' 'checks[downstreambranches]' 'checks[inactivefork]'
+    unset 'checks[stashed]' 'checks[noremote]' 'checks[unmergeddownstream]' 'checks[downstreambranches]' 'checks[stranded]' 'checks[inactivefork]'
 fi
 
 printfToTerm()
@@ -526,6 +529,17 @@ considerCheck downstreambranches \
     && git existsremote upstream \
     && if findDownstreamBranches; then positiveCheck downstreambranches; fi
 
+isStrandedUpstream()
+{
+    if [ "$HUB" ]; then
+	hub-isarchived --remote upstream --list --no-fetch && return 0
+    fi
+    git-isderelict --remote upstream --list --no-fetch && return 0
+    return 1
+}
+considerCheck stranded \
+    && git existsremote upstream \
+    && if isStrandedUpstream; then positiveCheck stranded; fi
 findInactiveFork()
 {
     [ "$HUB" ] || return 1

@@ -43,7 +43,7 @@
 
 
 ### Forking an abandoned project
-- Recommended to rename the upstream remote to derelict, so that hub won't list
-  upstream issues / PRs any longer.
-  `$ git remote rename upstream derelict`
+- Recommended to rename the upstream remote to derelict-OWNER, so that hub won't
+  list upstream issues / PRs any longer.
+  `$ git remote rename upstream derelict-OWNER`
   (My git-uadd detects and offers this automatically.)

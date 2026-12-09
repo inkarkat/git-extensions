@@ -528,10 +528,11 @@ considerCheck downstreambranches \
 
 findInactiveFork()
 {
+    [ "$HUB" ] || return 1
     local masterBranch="$(getMasterBranch)"
     git obr | grep -v --quiet --fixed-strings --line-regexp "origin/$masterBranch" && return 1 # There still are non-master origin branches.
     git diff --quiet "upstream/$masterBranch" "origin/$masterBranch" || return 1    # origin and upstream have diverged.
-    hub-oisarchived && return 1	# origin has already been archived (made read-only).
+    hub-oisarchived --no-fetch && return 1	# origin has already been archived (made read-only).
 
     echo 'origin has no active branches, is up-to-date with upstream, and can be archived.'
 }

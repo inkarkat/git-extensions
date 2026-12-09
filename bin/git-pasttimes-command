@@ -8,7 +8,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--no-pager] [--prefixed [--tabular]|--no-header [--no-git-color]] [--separate-errors] [--fine|--weekly|--monthly|--yearly] ... [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--no-pager] [--prefixed [--tabular]|--no-header [--no-git-color]] [--separate-errors] [--fine|--weekly|--monthly|--yearly] [--since=<date>] [--until=<date>] ... [-?|-h|--help]'
     printf 'Usage: %q %s\n' "$(basename "$1")" '... GIT-COMMAND [...] [-?|-h|--help]'
     printf 'Usage: %q %s\n' "$(basename "$1")" '... --keep-position GIT-COMMAND [... PASTTIMES ...]'
     printf 'Usage: %q %s\n' "$(basename "$1")" '... [-2 GIT-COMMAND ARG1|-3 GIT-COMMAND ARG1 ARG2|...] [...]'
@@ -76,10 +76,15 @@ errorRedir='2>&1'
 isGitColor=t
 typeset -a colorArg=()
 typeset -a args=()
+startDate=
+endDate=
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)		shift; printLongUsage "$0"; exit 0;;
+	--no-color|--color=*)	colorArg=("$1"); shift;;
+	--color)		colorArg=("$1" "$2"); shift; shift;;
+	--no-git-color)		shift; isGitColor=;;
 	--no-pager)		shift; pager=();;
 	--no-header)		shift; defaultContextCommand=''
 				[ "$PAGER" = smartless ] && PAGER=less	# smartless does not page small outputs that fit the terminal, but we explicitly want to page through each date range separately.
@@ -90,13 +95,17 @@ do
 			;;
 	--tabular)	shift; formatter=(column -s $'\t' -t);;
 	--separate-errors)	shift; errorRedir='';;
-	--no-git-color)		shift; isGitColor=;;
-	--no-color|--color=*)	colorArg=("$1"); shift;;
-	--color)		colorArg=("$1" "$2"); shift; shift;;
+
 	--fine)			shift; dates=("${dates[0]}" "${dates[1]}" "${dates[2]}" '91 days ago' '182 days ago' '365 days ago' '3652 days ago' '9131 days ago' '');;
 	--weekly)		shift; eval "dates=({1..${GIT_PASTTIMES_COMMAND_MAX_WEEK_NUM:-521}}\ weeks\ ago)";;
 	--monthly)		shift; eval "dates=({1..${GIT_PASTTIMES_COMMAND_MAX_MONTH_NUM:-120}}\ months\ ago)";;
 	--yearly)		shift; eval "dates=({1..${GIT_PASTTIMES_COMMAND_MAX_YEAR_NUM:-10}}\ years\ ago)";;
+
+	--since)	shift; endDate="${1?}"; shift;;
+	--since=*)	endDate="${1#--since=}"; shift;;
+	--until)	shift; startDate="${1?}"; shift;;
+	--until=*)	startDate="${1#--until=}"; shift;;
+
 	--)			break;;
 	*)			args+=("$1"); shift;;
     esac
@@ -176,12 +185,40 @@ case "$1" in
 esac
 
 : ${GIT_PASTTIMES_COMMAND_HEADER_ID:="$pasttimes-command-$$-$RANDOM"}
+isLater()
+{
+    datediff -lt 0 "$@"
+}
 pasttimes()
 {
     status=
     previousDate=
     for date in "${dates[@]}"
     do
+	if [ -n "$startDate" -a -z "$previousDate" ]; then
+	    # First range; no previous date yet.
+	    if isLater "$date" "$startDate"; then
+		# Whole range still is before the start date.
+		continue
+	    fi
+	    # Start date limits the start of the first range.
+	    previousDate="$startDate"
+	fi
+
+	if [ -n "$endDate" ]; then
+	    if [ -z "$date" ]; then
+		# End date limits the end of the last range.
+		date="$endDate"
+	    elif isLater "$endDate" "$date"; then
+		if [ "$endDate" = "$previousDate" ]; then
+		    # Whole range is after the end date; abort iteration.
+		    break
+		fi
+		# End date limits the end of the current range.
+		date="$endDate"
+	    fi
+	fi
+
 	typeset -a rangeArgs=()
 	[ "$date" ] && rangeArgs+=("--since=$date")
 	[ "$previousDate" ] && rangeArgs+=("--until=$previousDate")

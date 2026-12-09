@@ -1,0 +1,125 @@
+#!/bin/bash
+set -o pipefail
+
+: ${GIT_DERELICT_AGE=1y}
+: ${GIT_DERELICT_REMOTE_NAME:=derelict}
+
+printUsage()
+{
+    cat <<HELPTEXT
+${remote:+Check whether the }${remote:-List any remote that}${remote:+ remote} is older than $GIT_DERELICT_AGE
+[and [offer to] rename it to ${GIT_DERELICT_REMOTE_NAME}-{owner} / delete it if it is].
+HELPTEXT
+    echo
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[--remote ${remote:-REMOTE}] [--list|--offer|--rename|--delete] [--no-fetch] [-?|-h|--help]"
+}
+
+remote=
+isHeader=
+isFetch=t
+preAction=:
+action=:
+notDerelictStatus=1
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	shift; printUsage "$0"; exit 0;;
+	--no-color|--color=*)
+			shift;;
+	--color)	shift; shift;;
+
+	--remote)	shift; remote="${1:?}"; shift
+			if ! git-existsremote "$remote"; then
+			    printf >&2 'ERROR: No such remote: %s\n' "$remote"
+			    exit 2
+			fi
+			;;
+	--list)		shift; preAction=list;;
+	--offer)	shift; preAction=offerRename; action=rename; notDerelictStatus=0;;
+	--rename)	shift; action=rename;;
+	--delete)	shift; action=delete;;
+	--no-fetch)	shift; isFetch=;;
+	--)		shift; break;;
+	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)		break;;
+    esac
+done
+if [ $# -ne 0 ]; then
+    printUsage "$0" >&2
+    exit 2
+fi
+
+isDerelict()
+{
+    if [ "$isFetch" ] && git-fetchdate --remote "$remote" --older 1d; then
+	printf 'Fetching %s first...\n' "$remote"
+	# XXX: Don't use "git-wrapper fetch" there, because that would use my hub-fetch
+	# extension if we got invoked via hub.
+	git-fetch "$remote"
+    fi
+
+    typeset -a remoteBranches=(); readarray -t remoteBranches < <(git-rbr "$remote")
+    [ ${#remoteBranches[@]} -gt 0 ] || return 99
+
+    if git-commitage --older "$GIT_DERELICT_AGE" "${remoteBranches[@]}"; then
+	$preAction \
+	    && $action
+    else
+	return $notDerelictStatus
+    fi
+}
+
+getDerelictRepoName()
+{
+    local remoteRepository; remoteRepository="$(hub-ruserrepo "$remote")" \
+	|| return 3
+    local owner="${remoteRepository%%/*}"
+    printf %s "${GIT_DERELICT_REMOTE_NAME}${owner:+-}${owner}"
+}
+
+list()
+{
+    git-commitage --with-revision --color=always --output best-unit "${remoteBranches[@]}"
+}
+
+offerRename()
+{
+    list
+    local derelictRepoName; derelictRepoName="$(getDerelictRepoName)" || return 3
+    local choice; choice="$(userchoiceFromList \
+	--keep-prompt --introduction "The last commit of all of ${remote}'s branches is older than $GIT_DERELICT_AGE." --no-cancel --ignore-case \
+	-- "[R]ename ${remote} to ${derelictRepoName}" "[D]elete ${remote}" '[K]eep'
+    )" || return $?
+    action="${choice,,}"
+    action="${action%% *}"
+}
+
+rename()
+{
+    local derelictRepoName; derelictRepoName="$(getDerelictRepoName)" || return 3
+    git remote rename "${remote:?}" "${derelictRepoName:?}"
+}
+
+delete()
+{
+    git remote remove "${remote:?}"
+}
+
+keep()
+{
+    :
+}
+
+if [ -n "$remote" ]; then
+    isDerelict
+else
+    : ${GIT_DERELICT_HEADER_ID:="derelict-$$-$RANDOM"}
+    status=99
+    while IFS=$'\n' read -r remote
+    do
+	[[ "$remote" =~ ^"$GIT_DERELICT_REMOTE_NAME"(-|$) ]] && continue
+
+	eval 'isDerelict' "${isHeader:+| withHeader --id '$GIT_DERELICT_HEADER_ID' -- '$remote'}"; status=$(status99Reduction "$status" $?)
+    done < <(git remote)
+    exit $status
+fi

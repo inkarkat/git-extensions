@@ -1,0 +1,144 @@
+#!/bin/bash
+
+: ${HUB_ISARCHIVED_REMOTE_NAME:=archived}
+
+printUsage()
+{
+    local remoteOrRepoName="${rghArgs[1]}"
+    cat <<HELPTEXT
+${remoteOrRepoName:+Check whether the }${remoteOrRepoName:-List any remote that}${remoteOrRepoName:+ remote} has been archived (made read-only)
+[and [offer to] rename it to ${HUB_ISARCHIVED_REMOTE_NAME}-{owner} / delete it if it is].
+HELPTEXT
+    echo
+    local remoteArgs='[--list|--offer|--rename|--delete] [--no-fetch]'
+    if [ -n "$remote" ]; then
+	printf 'Usage: %q %s\n' "$(basename "$1")" "${rghArgs[*]} $remoteArgs"
+    elif [ ${#rghArgs[@]} -gt 0 ]; then
+	printf 'Usage: %q %s\n' "$(basename "$1")" "${rghArgs[*]}"
+    else
+	printf 'Usage: %q %s\n' "$(basename "$1")" "--R|--repo WORKING-COPY|OWNER/REPO | [--remote REMOTE] $remoteArgs [-?|-h|--help]"
+    fi
+}
+
+remote=
+typeset -a rghArgs=()
+isHeader=
+isFetch=t
+preAction=:
+action=:
+notArchivedStatus=1
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	shift; printUsage "$0"; exit 0;;
+	--no-color|--color=*)
+			shift;;
+	--color)	shift; shift;;
+
+	--remote)	rghArgs+=("$1" "${2:?}"); remote="$2"; shift; shift
+			if ! git-existsremote "$remote"; then
+			    printf >&2 'ERROR: No such remote: %s\n' "$remote"
+			    exit 2
+			fi
+			;;
+	--repo|-R)	rghArgs+=("$1" "${2:?}"); shift; shift;;
+	--list)		shift; preAction=list; isHeader=t;;
+	--offer)	shift; preAction=offerRename; action=rename; notArchivedStatus=0;;
+	--rename)	shift; action=rename;;
+	--delete)	shift; action=delete;;
+	--no-fetch)	shift; isFetch=;;
+	--)		shift; break;;
+	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)		break;;
+    esac
+done
+if [ $# -ne 0 ]; then
+    printUsage "$0" >&2
+    exit 2
+fi
+
+isArchived()
+{
+    if [ -z "$remote" ]; then
+	# Cannot support actions on a repo without a remote; just check whether it is
+	# archived.
+	preAction=:
+	action=:
+    fi
+
+    response="$(rgh "${rghArgs[@]}" api 'repos/{owner}/{repo}' --jq '.archived')" || return 3
+    if [ "$response" = true ]; then
+	$preAction \
+	    && $action
+    else
+	return $notArchivedStatus
+    fi
+}
+
+getArchivedRepoName()
+{
+    local remoteRepository; remoteRepository="$(rgh "${rghArgs[@]}" --print-repo)" || return 3
+    local owner="${remoteRepository%%/*}"
+    printf %s "${HUB_ISARCHIVED_REMOTE_NAME}${owner:+-}${owner}"
+}
+
+list()
+{
+    if [ "$isFetch" ] && git-fetchdate --remote "$remote" --older 1d; then
+	printf 'Fetching %s first...\n' "$remote"
+	# XXX: Don't use "git-wrapper fetch" there, because that would use my hub-fetch
+	# extension.
+	git-fetch "$remote"
+    fi
+
+    printf '%s has been archived. Most recent commit in %s:\n' "$remote" "$(rgh "${rghArgs[@]}" --print-repo)"
+    git-repomostrecentcommit --remote "$remote" --color=always
+}
+
+offerRename()
+{
+    list
+    echo
+    local archivedRepoName; archivedRepoName="$(getArchivedRepoName)" || return 3
+    local choice; choice="$(userchoiceFromList \
+	--keep-prompt --no-cancel --ignore-case \
+	-- "[R]ename ${remote} to ${archivedRepoName}" "[D]elete ${remote}" '[K]eep'
+    )" || return $?
+    action="${choice,,}"
+    action="${action%% *}"
+}
+
+rename()
+{
+    local archivedRepoName; archivedRepoName="$(getArchivedRepoName)" || return 3
+    git remote rename "${remote:?}" "${archivedRepoName:?}"
+}
+
+delete()
+{
+    git remote remove "${remote:?}"
+}
+
+keep()
+{
+    :
+}
+
+if [ ${#rghArgs[@]} -gt 0 ]; then
+    isArchived
+else
+    : ${HUB_ISARCHIVED_HEADER_ID:="isarchived-$$-$RANDOM"}
+    status=
+    while IFS=$'\n' read -r remote
+    do
+	[[ "$remote" =~ ^"$HUB_ISARCHIVED_REMOTE_NAME"(-|$) ]] && continue
+
+	rghArgs=(--remote "$remote")
+	if eval 'isArchived' "${isHeader:+| withHeader --id '$HUB_ISARCHIVED_HEADER_ID' -- '$remote'}"; then
+	    status=0
+	else
+	    : ${status:=$?}
+	fi
+    done < <(git remote)
+    exit ${status:-99}
+fi

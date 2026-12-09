@@ -168,7 +168,7 @@ addGitCommand()
 			    esac
 			done
     esac
-    cmd+=' "${gitColorArg[@]}"'	# Don't quote so the variable gets interpolated.
+    cmd+=' "${gitColorArg[@]}"'	# Don't quote so the variable gets interpolated. This is important for --wrapper-exec because the parsing happens before gitColorArg has been set.
 
     local quotedSimpleCommand; [ $# -eq 0 ] || printf -v quotedSimpleCommand ' %q' "$@"
     cmd+="$quotedSimpleCommand"
@@ -250,20 +250,17 @@ do
 			# This is an undocumented variant of --exec that adds trailing SIMPLECOMMAND
 			# arguments to its command instead of defining a separate command.
 			isWrapper=t
-			cmd='git-wrapper'
-			printf -v escapedRevisionMarker %q "$revisionMarker"
+			typeset wrapperGitCommand=()
 			while [ $# -gt 0 -a "$1" != "$GIT_REFDO_EXEC_END" ]
 			do
-			    printf -v quotedArg %q "$1"
-			    cmd+="${cmd:+ }${quotedArg//"$escapedRevisionMarker"/$revisionMarker}"	# %q escapes {}, we don't want that to have it interpolated later.
-			    shift
+			    wrapperGitCommand+=("$1"); shift
 			done
 			if [ $# -eq 0 ]; then
 			    echo "ERROR: --wrapper-exec command must be concluded with '${GIT_REFDO_EXEC_END}'"; echo; printUsage "$0"
 			    exit 2
 			fi >&2
 			shift
-			commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }${cmd}"
+			addGitCommand "${wrapperGitCommand[@]}"
 			;;
 	--exec)		shift
 			cmd=

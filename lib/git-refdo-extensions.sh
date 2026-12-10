@@ -68,12 +68,16 @@ HELPTEXT
     "$GIT_REFDOEXTENSIONS_WRAPPEE" --help 2>&1 | sed -e "${splitPattern}p" -e "1,${splitPattern}d"
 }
 
-countsExtension()
+logonlyStdinExtension()
 {
-    local countCommand="${1:?}"; shift
-    local quotedCountArgs=; printf -v quotedCountArgs ' %q' --log-only "$@"
-    refdoArgs+=(--no-header --no-git-color --command "${countCommand}${quotedCountArgs}")
-    accumulationCommand=(git-count --stdin "$@")
+    local stdinCommand="${1:?}"; shift
+    local logonlyCommand="${1:?}"; shift
+    # Supply any arguments both to the command that gets iterated over, and to the
+    # command that accumulates and reports the data (it will ignore the log
+    # options).
+    local quotedLogonlyArgs=; printf -v quotedLogonlyArgs ' %q' --log-only "$@"
+    refdoArgs+=(--no-header --no-git-color --command "${logonlyCommand}${quotedLogonlyArgs}")
+    accumulationCommand=("$stdinCommand" --stdin "$@")
 }
 
 countsleaderboardExtension()
@@ -115,30 +119,6 @@ commitTalliesExtension()
     quotedLogArgs=; [ ${#logArgs[@]} -eq 0 ] || printf -v quotedLogArgs ' %q' "${logArgs[@]}"
     refdoArgs+=(--no-header --no-git-color --command "git-wrapper ${logCommand}${filterSuffix}${quotedLogArgs}")
     accumulationCommand=("$tallyCommand" "${commitKeywordTallyArgs[@]}")
-}
-
-logsDistributionExtension()
-{
-    local logDistributionCommand="${1:?}"; shift
-    # Supply any arguments both to the git-logdistribution that gets iterated over
-    # (it will pick the log options and ignore the distribution ones), and to the
-    # git-logdistribution that accumulates and graphs the data (it will pick the
-    # distribution options and ignore the log options).
-    local quotedLogDistributionArgs; printf -v quotedLogDistributionArgs '%q ' --log-only "$@"; quotedLogDistributionArgs="${quotedLogDistributionArgs% }"
-    refdoArgs+=(--no-header --no-git-color --command "$logDistributionCommand $quotedLogDistributionArgs")
-    accumulationCommand=(git-logdistribution --stdin "$@")
-}
-
-logOnlyAndStdinDualCommandExtension()
-{
-    local logOnlyAndStdinDualCommand="${1:?}"; shift
-    local scopedAndFilteredDualCommand="${1:?}"; shift
-    # Supply any arguments both to the command that gets iterated over, and to the
-    # command that accumulates and reports the data (it will ignore the log
-    # options).
-    local quotedArgs; printf -v quotedArgs '%q ' --log-only "$@"; quotedArgs="${quotedArgs% }"
-    refdoArgs+=(--no-header --no-git-color --command "$scopedAndFilteredDualCommand $quotedArgs")
-    accumulationCommand=("$logOnlyAndStdinDualCommand" --stdin "$@")
 }
 
 byEachCommandExtension()
@@ -231,7 +211,7 @@ parseCommand()
 	# filters (like *mine).
 	    counts*)
 		countCommand="git count${1#counts}"; shift
-		countsExtension "$countCommand" "$@"
+		logonlyStdinExtension git-count "$countCommand" "$@"
 		;;
 	    commit@(keyword|taskid)tallies*)
 		tallyCommand="${1%tallies*}tally"; filterSuffix="${1#*tallies}"; shift
@@ -239,7 +219,7 @@ parseCommand()
 		;;
 	    logs-distribution*)
 		logDistributionCommand="git logdistribution${1#logs-distribution}"; shift
-		logsDistributionExtension "$logDistributionCommand" "$@"
+		logonlyStdinExtension git-logdistribution "$logDistributionCommand" "$@"
 		;;
 	    logs-msgstatbyeach)
 		shift
@@ -251,7 +231,7 @@ parseCommand()
 		;;
 	    logs-msgstat*)
 		logsMsgStatCommand="git logmsgstat${1#logs-msgstat}"; shift
-		logOnlyAndStdinDualCommandExtension git-logmsgstat "$logsMsgStatCommand" "$@"
+		logonlyStdinExtension git-logmsgstat "$logsMsgStatCommand" "$@"
 		;;
 	    *)
 		if git-br-variants --bare |  grep --quiet --fixed-strings --line-regexp "$1"; then
@@ -266,7 +246,7 @@ parseCommand()
 		    # filters (like *mine).
 			counts*)
 			    countCommand="git $1 count${2#counts}"; shift; shift
-			    countsExtension "$countCommand" "$@"
+			    logonlyStdinExtension git-count "$countCommand" "$@"
 			    set --
 			    ;;
 			commit@(keyword|taskid)tallies*)
@@ -276,7 +256,7 @@ parseCommand()
 			    ;;
 			logs-distribution*)
 			    logDistributionCommand="git $1 logdistribution${2#logs-distribution}"; shift; shift
-			    logsDistributionExtension "$logDistributionCommand" "$@"
+			    logonlyStdinExtension git-logdistribution "$logDistributionCommand" "$@"
 			    set --
 			    ;;
 			logs-msgstatbyeach)
@@ -291,7 +271,7 @@ parseCommand()
 			    ;;
 			logs-msgstat*)
 			    logsMsgStatCommand="git $1 logmsgstat${2#logs-msgstat}"; shift; shift
-			    logOnlyAndStdinDualCommandExtension git-logmsgstat "$logsMsgStatCommand" "$@"
+			    logonlyStdinExtension git-logmsgstat "$logsMsgStatCommand" "$@"
 			    set --
 			    ;;
 		    esac

@@ -40,6 +40,12 @@ Supports the following special commands and options:
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
+    [branch-range] commitsperdayall* [<log-options>] [<revision-range>] [[--] <pathspec>...]
+			    Determine the average number of commits in a day in
+			    $GIT_WCDOEXTENSIONS_WHAT that fall into
+			    the logged range.
+			    [branch-range] is td, year, etc.
+			    * stands for any filter (mine, team, ...)
     [branch-range] countsleaderboard* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    List $GIT_WCDOEXTENSIONS_WHAT
 			    ordered by the amount of commits in the logged range
@@ -604,6 +610,10 @@ parseCommand()
 		countCommand="git countmaxdaycommits${1#countmaxdaycommitsall}"; shift
 		logonlyStdinExtension git-countmaxdaycommits "$countCommand" "$@"
 		;;
+	    commitsperdayall*)
+		countCommand="git commitsperday${1#commitsperdayall}"; shift
+		logonlyStdinExtension git-commitsperday "$countCommand" "$@"
+		;;
 	    commit@(keyword|taskid)tallies*)
 		tallyCommand="${1%tallies*}tally"; filterSuffix="${1#*tallies}"; shift
 		commitTalliesExtension '' "git-$tallyCommand" "$filterSuffix" "$@"
@@ -669,6 +679,11 @@ parseCommand()
 			countmaxdaycommitsall*)
 			    countCommand="git $1 countmaxdaycommits${2#countmaxdaycommitsall}"; shift
 			    logonlyStdinExtension git-countmaxdaycommits "$countCommand" "$@"
+			    set --
+			    ;;
+			commitsperdayall*)
+			    countCommand="git $1 commitsperday${2#commitsperdayall}"; shift
+			    logonlyStdinExtension git-commitsperday "$countCommand" "$@"
 			    set --
 			    ;;
 			commit@(keyword|taskid)tallies*)

@@ -7,7 +7,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--author=<pattern>] [--committer=<pattern>] [--custom-range NAME [--custom-since=<date1>] [--custom-until=<date2>]] [<log-options>] [[--] <pathspec>...] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--author=<pattern>] [--committer=<pattern>] [--custom-range NAME [--custom-since=<date1>] [--custom-until=<date2>]] [--since=<date>] [--until=<date>] [<log-options>] [[--] <pathspec>...] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -51,6 +51,8 @@ typeset -a userArgs=()
 customRange=
 typeset -a gitCustomRangeArgs=()
 typeset -a gitLogArgs=()
+startDate=
+endDate=
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -58,11 +60,18 @@ do
 	--no-color|--color=*)
 			shift;;
 	--color)	shift; shift;;
+
 	--author=*|--committer=*)	    userArgs+=("$1"); shift;;
 	--author|--committer)		    userArgs+=("$1" "$2"); shift;;
 	--custom-range)			    shift; customRange="$1"; shift;;
 	--custom-since=*|--custom-until=*)  gitCustomRangeArgs+=("${1/custom-/}"); shift;;
 	--custom-since|--custom-until)	    gitCustomRangeArgs+=("${1/custom-/}" "$2"); shift;;
+
+	--since)	shift; endDate="${1?}"; shift;;
+	--since=*)	endDate="${1#--since=}"; shift;;
+	--until)	shift; startDate="${1?}"; shift;;
+	--until=*)	startDate="${1#--until=}"; shift;;
+
 	--)		gitLogArgs+=("$@"); shift; break;;
 	*)		gitLogArgs+=("$1"); shift;;
     esac
@@ -77,11 +86,37 @@ oneMonthDate="$(date -d "30 days ago" "$FULL_DATE_EXPR")"
 yearToDate="$(date -d "$(date "+%Y-01-01")" "$FULL_DATE_EXPR")"
 oneYearDate="$(date -d "365 days ago" "$FULL_DATE_EXPR")"
 
+isLater()
+{
+    datediff -lt 0 "$@"
+}
+previousTimestamp=''
 typeset -a tallies=()
 tally()
 {
     local timeRange="$1"; shift
     local timestamp="$1"; shift
+
+    if [ -n "$startDate" -a -n "$timestamp" ] \
+	&& isLater "$timestamp" "$startDate"
+    then
+	# Still before the start date.
+	return
+    fi
+
+    if [ -n "$endDate" ]; then
+	if [ "$endDate" = "$previousTimestamp" ]; then
+	    # Previous tally already ended at the end date, so we are done.
+	    return
+	elif [ -z "$timestamp" ]; then
+	    # End date limits the end of the tally.
+	    timestamp="$endDate"
+	elif isLater "$endDate" "$timestamp"; then
+	    # End date limits the end of the current range.
+	    timestamp="$endDate"
+	fi
+    fi
+    previousTimestamp="$timestamp"
 
     local totalCommitNum; totalCommitNum=$(git-count ${timestamp:+--since="$timestamp"} "$@" "${gitLogArgs[@]}") || return $?
     local totalCommits="$totalCommitNum"
@@ -128,4 +163,4 @@ else
     tally 'one year' "$oneYearDate" 2>/dev/null
     tally 'overall' '' || exit $?
 fi
-joinBy '; ' "${tallies[@]}"
+joinBy --omit-empty '; ' "${tallies[@]}"

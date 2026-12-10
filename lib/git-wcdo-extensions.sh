@@ -199,7 +199,7 @@ countsleaderboardExtension()
 {
     local countCommand="${1:?}"; shift
     local quotedCountArgs=; printf -v quotedCountArgs ' %q' --skip-empty "$@"
-    export HEADER_COLON=$'\t' HEADER_NEWLINE='' HEADER_SEPARATOR='' # Tab-separated single line header format for postprocessing.
+    export HEADER_ALWAYS_NEWLINE=t HEADER_COLON=$'\t' HEADER_NEWLINE='' HEADER_SEPARATOR='' # Tab-separated single line header format for postprocessing.
     wcdoArgs+=(--skip-files --no-git-color --command "${countCommand}${quotedCountArgs}")
     accumulationCommand=(accumulateLeaderboard)
 }

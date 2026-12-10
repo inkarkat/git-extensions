@@ -17,16 +17,23 @@ printLongUsage()
     local compareArgs='-g|--greater|-s|--smaller|-lt|-le|-eq|-ne|-ge|-gt N'
     local outputOptions='[--skip-empty]'
     $LONGUSAGE cat <<HELPDESCRIPTION
-Count the amount of commits. Omit a zero count with --skip-empty.
+Count the amount of distinct commits. Omit a zero count with --skip-empty.
 HELPDESCRIPTION
     $LONGUSAGE echo
     printf 'Usage: %q %s\n' "$(basename "$1")" "$outputOptions $logArgs [-?|-h|--help]"
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPDESCRIPTION
-Test whether the number of commits is greater / smaller than N.
+Test whether the number of distinct commits is greater / smaller than N.
 HELPDESCRIPTION
     $LONGUSAGE echo
     printf 'Usage: %q %s\n' "$(basename "$1")" "$compareArgs $logArgs"
+    $LONGUSAGE echo
+    $LONGUSAGE cat <<HELPDESCRIPTION
+Combine distinct commit counts across multiple runs (e.g. covering multiple
+branches).
+HELPDESCRIPTION
+    $LONGUSAGE echo
+    printf 'Usage: %q %s | %q %s\n' "$(basename "$1")" "--log-only [${compareArgs}] $logArgs" "$(basename "$1")" "$outputOptions"
 }
 printShortUsage()
 {
@@ -42,6 +49,7 @@ printUsage()
 
 typeset -a counter=(wc --lines)
 typeset -a logArgs=()
+action=logAndCountUniqueCommitIds
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -50,8 +58,12 @@ do
 			shift;;
 	--color)	shift; shift;;
 	--skip-empty)	shift; counter=(positiveCounter);;
+
 	--greater|-g|--smaller|-s|-lt|-le|-eq|-ne|-ge|-gt)
 			counter=(count "$1" "$2"); shift; shift;;
+
+	--log-only)	shift; action=logCommitIds;;
+	--stdin)	shift; action=countUniqueIds;;
 
 	--)		logArgs+=("$1"); shift; break;;
 	-*)		if argCount=$(countLogArgsInfluencingOutput "$1") \
@@ -68,11 +80,27 @@ do
     esac
 done
 
+logCommitIds()
+{
+    git-wrapper ${GIT_COUNT_LOG_COMMAND:-log} --pretty='tformat:%H' --no-patch "${logArgs[@]}" "$@"
+}
+
 positiveCounter()
 {
     count=$(wc --lines)
     [ "$count" -eq 0 ] || printf '%s\n' $count
 }
 
-git-wrapper ${GIT_COUNT_LOG_COMMAND:-log} --pretty=tformat:x --no-patch "${logArgs[@]}" "$@" \
-    | "${counter[@]}"
+countUniqueIds()
+{
+    sort --unique \
+	| "${counter[@]}"
+}
+
+logAndCountUniqueCommitIds()
+{
+    logCommitIds "$@" \
+	| countUniqueIds
+}
+
+$action "$@"

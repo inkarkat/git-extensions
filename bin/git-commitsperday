@@ -25,6 +25,7 @@ HELPDESCRIPTION
 }
 
 typeset -a logArgs=()
+action=logAndTallyDates
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -32,6 +33,10 @@ do
 	--no-color|--color=*)
 			shift;;
 	--color)	shift; shift;;
+
+	--log-only)	shift; action=logDates;;
+	--stdin)	shift; action=tallyDates;;
+
 	--)		logArgs+=("$1"); shift; break;;
 	-*)		if argCount=$(countLogArgsInfluencingOutput "$1") \
 			    || argCount=$(countDiffArgs "$1")
@@ -47,12 +52,17 @@ do
     esac
 done
 
+logDates()
+{
+    # Note: This doesn't consider "late-night" commits done after midnight (until
+    # 03:00) to be associated with the previous day.
+    git log --format=tformat:%cs --no-merges --all "$@"
+}
 
-# Note: This doesn't consider "late-night" commits done after midnight (until
-# 03:00) to be associated with the previous day.
-git log --format=tformat:%cs --no-merges --all "$@" \
-    | uniq --count \
-    | awk '
+tallyDates()
+{
+    uniq --count \
+	| awk '
 { total += $1; count++ }
 END {
     if (count == 0) {
@@ -62,3 +72,12 @@ END {
     }
 }
 '
+}
+
+logAndTallyDates()
+{
+    logDates "$@" \
+	| tallyDates
+}
+
+$action "$@"

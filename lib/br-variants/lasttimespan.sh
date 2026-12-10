@@ -65,7 +65,7 @@ l@([cg]|og|ogv|ghi)ofchangesetfiles@(st|i|I|samefiles)|\
 @(files|version|tag)@(last|first)@(g|changed|touched)|\
 lc?(h|@(st|i|I|samefiles))?(mine|others|team)|\
 lc@(?(l)?(f)|?(f)@(mine|others|team))|\
-@(l?(o)g?([fv]|merges)|l?([ho])|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat|files?(st|i|I|samefiles))|log?(v)@(st|i|I|samefiles)|l?(o)gtitle?(f)g|brlifetimes|devstat)?(mine|others|team)|\
+@(l?(o)g?([fv]|merges)|l?([ho])|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat|files?(st|i|I|samefiles))|log?(v)@(st|i|I|samefiles)|l?(o)gtitle?(f)g|activity|brlifetimes|devstat)?(mine|others|team)|\
 @(brlifetimes|logmsgstat)byeach|\
 log?(mod|added|deleted|renamed)?(files)|glog|log@(browse|size|trailers|prlinks)|\
 lg@(rel|tagged|st|i|I|samefiles)|\
@@ -274,9 +274,6 @@ revertcommit|\
 	filesAppendix=" $quotedAuthorsAndRange" \
 	    selectedFilesCommand --command "$scope changesetfilesherepassedfiles $quotedAuthorsAndRange --"
 	;;
-
-    activity?(mine|others|team))
-	$EXEC echo "Note: $gitCommand would just trim activity to ${scopeWhat}.";;
 
     emaillog)
 	timespanCommand -3 email-command log TIMESPAN "$@";;

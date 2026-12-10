@@ -13,17 +13,26 @@ printLongUsage()
 {
     # This is the long "man page" when launched with the help argument.
     # It is printed to stdout to allow paging with 'more'.
+    local logArgs='[<log-options>] [<revision-range>] [[--] <pathspec>...]'
+    local compareArgs='--greater|--smaller|-lt|-le|-eq|-ne|-ge|-gt N'
     $LONGUSAGE cat <<HELPTEXT
 Determine the maximum number of commits in a day in the given revision range.
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[<log-options>] [<revision-range>] [[--] <pathspec>...] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$logArgs [-?|-h|--help]"
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
 Test whether the maximum number of commits in a day is greater / smaller than N.
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '--greater|--smaller|-lt|-le|-eq|-ne|-ge|-gt N [<log-options>] [<revision-range>] [[--] <pathspec>...]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$compareArgs $logArgs"
+    $LONGUSAGE echo
+    $LONGUSAGE cat <<HELPDESCRIPTION
+Determine the maximum number across multiple runs (e.g. covering multiple
+branches).
+HELPDESCRIPTION
+    $LONGUSAGE echo
+    printf 'Usage: %q %s | %q %s\n' "$(basename "$1")" "--log-only [${compareArgs}] $logArgs" "$(basename "$1")" '--stdin'
 }
 printShortUsage()
 {
@@ -39,6 +48,7 @@ printUsage()
 
 typeset -a compareArgs=()
 typeset -a logArgs=()
+action=logAndTallyDates
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -50,6 +60,9 @@ do
 			compareArgs=("$1" "${2:?}"); shift; shift;;
 	--greater)	shift; compareArgs=(-gt "${2:?}"); shift;;
 	--smaller)	shift; compareArgs=(-lt "${2:?}"); shift;;
+
+	--log-only)	shift; action=logDates;;
+	--stdin)	shift; action=tallyDates;;
 
 	--)		logArgs+=("$1"); shift; break;;
 	-*)		if argCount=$(countLogArgsInfluencingOutput "$1") \
@@ -66,11 +79,26 @@ do
     esac
 done
 
-# Note: This doesn't consider "late-night" commits done after midnight (until
-# 03:00) to be associated with the previous day.
-git log --pretty=tformat:%as "${logArgs[@]}" --no-patch "$@" \
-    | sort \
-    | uniq --count \
-    | field 1 \
-    | eval 'minmax --max' \
-    "${compareArgs:+| test \$(</dev/stdin)}" '"${compareArgs[@]}"'
+logDates()
+{
+    # Note: This doesn't consider "late-night" commits done after midnight (until
+    # 03:00) to be associated with the previous day.
+    git log --pretty=tformat:%as "${logArgs[@]}" --no-patch "$@"
+}
+
+tallyDates()
+{
+    sort \
+	| uniq --count \
+	| field 1 \
+	| eval 'minmax --max' \
+	"${compareArgs:+| test \$(</dev/stdin)}" '"${compareArgs[@]}"'
+}
+
+logAndTallyDates()
+{
+    logDates "$@" \
+	| tallyDates
+}
+
+$action "$@"

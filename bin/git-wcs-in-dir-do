@@ -56,7 +56,7 @@ typeset -a dirspecs=()
 parseCustomInto()
 {
     local intoVarName="${1?}"; shift
-    # git-do-extensions doesn't understand our custom options, so they are
+    # git-wcdo-extensions doesn't understand our custom options, so they are
     # intermingled with the dirspecs (if passed before them) or in the unknown
     # options (if after the dashdash arguments); we need to separate them on our
     # own.
@@ -81,13 +81,13 @@ parseCustomInto()
     done
 }
 
-# Use git-do-extensions for parsing; this avoids duplicating the wcdo-args once
+# Use git-wcdo-extensions for parsing; this avoids duplicating the wcdo-args once
 # more, and allows us to handle the options added by the extension (like
 # --dirty), too.
-GIT_DOEXTENSIONS_WRAPPEE=git-wcs-in-dir-do
-GIT_DOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND=t
-: ${GIT_DOEXTENSIONS_WHAT:=working copies}
-source "${libDir}/git-do-extensions.sh" || exit 3
+GIT_WCDOEXTENSIONS_WRAPPEE=git-wcs-in-dir-do
+GIT_WCDOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND=t
+: ${GIT_WCDOEXTENSIONS_WHAT:=working copies}
+source "${libDir}/git-wcdo-extensions.sh" || exit 3
 
 ${DEBUG:+eval $(debugtrace --point main -o $- --)}
 parseCommand "$@"
@@ -95,7 +95,7 @@ parseWcdo "${wcdoArgs[@]}"
 parseCustomInto dirspecs "${dashdashArgs[@]}"
 parseCustomInto '' "${unknownOptions[@]}"
 
-${DEBUG:+dump-args --on-debug -- "$GIT_DOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${dirspecs[@]}" "${args[@]}"}
+${DEBUG:+dump-args --on-debug -- "$GIT_WCDOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${dirspecs[@]}" "${args[@]}"}
 ${DEBUG:+dump-args --on-debug --module verbose -a wcdoCommandArgs -- "${wcdoCommandArgs[@]}"}
 ${DEBUG:+dump-args --on-debug --module verbose -a wcdoArgs -- "${wcdoArgs[@]}"}
 ${DEBUG:+dump-args --on-debug --module verbose -a unknownOptions -- "${unknownOptions[@]}"}
@@ -140,5 +140,5 @@ fi
 dashdashArgs=("${wcs[@]}" --)	# executeCommand() takes dashdashArgs as the working copies.
 GIT_WCDO_STORE_SUBCOMMAND='wcs-in-dir' \
 GIT_WCDO_STORE_SUBJECT="${GIT_WCDO_STORE_SUBJECT-$(pathAsFilename --as-is --encode -- "${dirspecs[0]}")-${#dirspecs[@]}}" \
-GIT_DOEXTENSIONS_WRAPPEE=git-wcdo-core \
+GIT_WCDOEXTENSIONS_WRAPPEE=git-wcdo-core \
     executeCommand  # Do not invoke git-wcdo-core directly, so that a potential accumulationCommand is applied as well.

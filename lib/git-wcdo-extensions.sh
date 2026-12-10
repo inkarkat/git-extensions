@@ -1,9 +1,9 @@
 #!/bin/bash source-this-script
 shopt -qs extglob
 
-: ${GIT_DOEXTENSIONS_WRAPPEE:?}
-: ${GIT_DOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND?}   # Flag whether there are -- ARGS [...] before a [-- SIMPLECOMMAND] (like in wcdo).
-: ${GIT_DOEXTENSIONS_WHAT:=CONFIGURED SUBJECTS}
+: ${GIT_WCDOEXTENSIONS_WRAPPEE:?}
+: ${GIT_WCDOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND?}   # Flag whether there are -- ARGS [...] before a [-- SIMPLECOMMAND] (like in wcdo).
+: ${GIT_WCDOEXTENSIONS_WHAT:=CONFIGURED SUBJECTS}
 
 : ${SHELL:=bash}
 printf -v quotedShell '%q' "$SHELL"
@@ -18,44 +18,44 @@ typeset -ra shellInteractiveWcdoArgs=(--no-git-color --interactive --abort-on 12
 
 printExtendedUsage()
 {
-    local wrapper="$GIT_DOEXTENSIONS_WRAPPER"; [ -n "$wrapper" ] || wrapper="$(basename "$1")"
+    local wrapper="$GIT_WCDOEXTENSIONS_WRAPPER"; [ -n "$wrapper" ] || wrapper="$(basename "$1")"
     local splitPattern='/^Note:/'
-    "$GIT_DOEXTENSIONS_WRAPPEE" --help 2>&1 | sed \
+    "$GIT_WCDOEXTENSIONS_WRAPPEE" --help 2>&1 | sed \
 	-e "${splitPattern},\$d" \
-	-e '/^Usage:$/N' -e '/\(^\|\n\)Usage: */{ s/\(^\|\n\)\(Usage: *\)\?\([^ ]\+ \)*'"${GIT_DOEXTENSIONS_WRAPPEE} /\\1\\2${wrapper}"' [--untracked|--dirty|--stageable|--wips [(+|-)CHECK [(+|-)...]|--uprogress [(+|-)CHECK [(+|-)...]]|--same-branch [-b|--branch BRANCH]] /; }'
+	-e '/^Usage:$/N' -e '/\(^\|\n\)Usage: */{ s/\(^\|\n\)\(Usage: *\)\?\([^ ]\+ \)*'"${GIT_WCDOEXTENSIONS_WRAPPEE} /\\1\\2${wrapper}"' [--untracked|--dirty|--stageable|--wips [(+|-)CHECK [(+|-)...]|--uprogress [(+|-)CHECK [(+|-)...]]|--same-branch [-b|--branch BRANCH]] /; }'
     cat <<HELPTEXT
 
 Supports the following special commands and options:
-    repo-missing	    Show $GIT_DOEXTENSIONS_WHAT that are
+    repo-missing	    Show $GIT_WCDOEXTENSIONS_WHAT that are
 			    not yet under Git source control.
     [branch-range] counts* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Count and add up the amount of commits in
-			    $GIT_DOEXTENSIONS_WHAT that fall into
+			    $GIT_WCDOEXTENSIONS_WHAT that fall into
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] countsleaderboard* [<log-options>] [<revision-range>] [[--] <pathspec>...]
-			    List $GIT_DOEXTENSIONS_WHAT
+			    List $GIT_WCDOEXTENSIONS_WHAT
 			    ordered by the amount of commits in the logged range
 			    (omitting those without any commits).
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] commitkeywordtallies* [OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Report counts and percentages of commit message
-			    keywords or scopes in $GIT_DOEXTENSIONS_WHAT
+			    keywords or scopes in $GIT_WCDOEXTENSIONS_WHAT
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] committaskidtallies* [OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Report counts and percentages of external task IDs
 			    at the beginning of the commit summary in
-			    $GIT_DOEXTENSIONS_WHAT
+			    $GIT_WCDOEXTENSIONS_WHAT
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] logs-distribution* [LOGDISTRIBUTION-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Print the distribution of the number of commits in
-			    $GIT_DOEXTENSIONS_WHAT that fall into
+			    $GIT_WCDOEXTENSIONS_WHAT that fall into
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
@@ -63,57 +63,57 @@ Supports the following special commands and options:
 			    One-line lifetime, number of commits, commit range,
 			    author, date, tags and commit summary of merged
 			    branches in
-			    $GIT_DOEXTENSIONS_WHAT [that happened in
+			    $GIT_WCDOEXTENSIONS_WHAT [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] br-lifetimesbyeach [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line lifetime, number of commits, commit range,
 			    author, date, tags and commit summary of merged
 			    branches for each user in
-			    $GIT_DOEXTENSIONS_WHAT [that happened in
+			    $GIT_WCDOEXTENSIONS_WHAT [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
     [branch-range] br-lifetimes*over* [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line lifetime, number of commits, commit range,
 			    author, date, tags and commit summary of merged
 			    branches staggered for date ranges in
-			    $GIT_DOEXTENSIONS_WHAT [that happened in
+			    $GIT_WCDOEXTENSIONS_WHAT [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
     [branch-range] logs-msgstat* [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts) in
-			    $GIT_DOEXTENSIONS_WHAT [that happened in
+			    $GIT_WCDOEXTENSIONS_WHAT [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] logs-msgstatbyeach [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts) for
 			    each user in
-			    $GIT_DOEXTENSIONS_WHAT [that happened in
+			    $GIT_WCDOEXTENSIONS_WHAT [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
     [branch-range] logs-msgstat*over* [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts)
 			    staggered for date ranges in
-			    $GIT_DOEXTENSIONS_WHAT [that happened in
+			    $GIT_WCDOEXTENSIONS_WHAT [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
     prs-reviewduration* [PRREVIEWDURATION-OPTIONS ...]
 			    Print durations from the opening / request of a pull
 			    request review to the actual review / comments on
-			    the PR in ${GIT_DOEXTENSIONS_WHAT}.
+			    the PR in ${GIT_WCDOEXTENSIONS_WHAT}.
 			    * stands for any filter (mine, team, ...)
     prs-reviewdurationbyeach [PRREVIEWDURATION-OPTIONS ...]
 			    Print durations from the opening / request of a pull
 			    request review to the actual review / comments on
 			    the PR for each reviewer separately in
-			    ${GIT_DOEXTENSIONS_WHAT}.
+			    ${GIT_WCDOEXTENSIONS_WHAT}.
     prs-reviewduration*over* [PRREVIEWDURATION-OPTIONS ...]
 			    Print durations from the opening / request of a pull
 			    request review to the actual review / comments on
 			    the PR staggered for date ranges in
-			    ${GIT_DOEXTENSIONS_WHAT}.
+			    ${GIT_WCDOEXTENSIONS_WHAT}.
     untracked-sh [COMMAND ...]
 			    Open an interactive shell / execute COMMAND in
-			    $GIT_DOEXTENSIONS_WHAT that have
+			    $GIT_WCDOEXTENSIONS_WHAT that have
 			    new files not yet added to version control (and not
 			    covered by the ignore patterns).
 			    You can abort the iteration by exiting the shell
@@ -121,14 +121,14 @@ Supports the following special commands and options:
     --untracked		    Also available as a standalone predicate (to combine
 			    with other COMMAND(s)).
     dirty-sh [COMMAND ...]  Open an interactive shell / execute COMMAND in
-			    $GIT_DOEXTENSIONS_WHAT that have
+			    $GIT_WCDOEXTENSIONS_WHAT that have
 			    uncommitted changes. You can abort the iteration by
 			    exiting the shell with exit status 126.
     --dirty		    Also available as a standalone predicate (to combine
 			    with other COMMAND(s)).
     stageable-sh [COMMAND ...]
 			    Open an interactive shell / execute COMMAND in
-			    $GIT_DOEXTENSIONS_WHAT that have
+			    $GIT_WCDOEXTENSIONS_WHAT that have
 			    new files not yet added to version control (and not
 			    covered by the ignore patterns) and/or files with an
 			    unstaged modification.
@@ -138,11 +138,11 @@ Supports the following special commands and options:
     --stageable		    Also available as a standalone predicate (to combine
 			    with other COMMAND(s)).
     wips [WIPS-ARGS ...]
-			    Test whether $GIT_DOEXTENSIONS_WHAT
+			    Test whether $GIT_WCDOEXTENSIONS_WHAT
 			    have work in progress.
     wips-sh [(+|-)CHECK [(+|-)...]] [COMMAND ...]
 			    Open an interactive shell / execute COMMAND in
-			    $GIT_DOEXTENSIONS_WHAT that have
+			    $GIT_WCDOEXTENSIONS_WHAT that have
 			    work in progress. You can abort the iteration by
 			    exiting the shell with exit status 126.
     --wips [(+|-)CHECK [(+|-)...]]
@@ -158,33 +158,33 @@ Supports the following special commands and options:
     uprogress [WIPS-ARGS ...]
 			    Test whether changes in upstream have been fetched
 			    that could be incorporated into
-			    $GIT_DOEXTENSIONS_WHAT.
+			    $GIT_WCDOEXTENSIONS_WHAT.
 			    Ignores local customizations and private files that
 			    may happen when just following an upstream repo.
     uprogress-sh [(+|-)CHECK [(+|-)...]] [COMMAND ...]
 			    Open an interactive shell / execute COMMAND in
-			    $GIT_DOEXTENSIONS_WHAT that have
+			    $GIT_WCDOEXTENSIONS_WHAT that have
 			    changes in upstream that could be incorporated.
 			    You can abort the iteration by exiting the shell
 			    with exit status 126.
     --uprogress [(+|-)CHECK [(+|-)...]]
 			    Also available as a standalone predicate (to combine
 			    with other COMMAND(s)).
-    --same-branch	    Only consider $GIT_DOEXTENSIONS_WHAT
+    --same-branch	    Only consider $GIT_WCDOEXTENSIONS_WHAT
 			    that are on the same branch as the current working
 			    copy / also have the passed -b|-branch BRANCH.
     --branch|-b BRANCH	    Use a different branch than the current working
 			    copy's for --same-branch, and consider
-			    $GIT_DOEXTENSIONS_WHAT that have
+			    $GIT_WCDOEXTENSIONS_WHAT that have
 			    (not necessarily are on) that BRANCH.
-    --with-remote	    Only consider $GIT_DOEXTENSIONS_WHAT
+    --with-remote	    Only consider $GIT_WCDOEXTENSIONS_WHAT
 			    that have a remote configured.
     --without-remote	    Only consider purely local
-			    $GIT_DOEXTENSIONS_WHAT
+			    $GIT_WCDOEXTENSIONS_WHAT
 			    that do not have a remote configured.
 HELPTEXT
-    [ "$GIT_DOEXTENSIONS_ADDITIONAL_EXTENSIONS" ] && printf '%s\n' "$GIT_DOEXTENSIONS_ADDITIONAL_EXTENSIONS"
-    "$GIT_DOEXTENSIONS_WRAPPEE" --help 2>&1 | sed -e "${splitPattern}p" -e "1,${splitPattern}d"
+    [ "$GIT_WCDOEXTENSIONS_ADDITIONAL_EXTENSIONS" ] && printf '%s\n' "$GIT_WCDOEXTENSIONS_ADDITIONAL_EXTENSIONS"
+    "$GIT_WCDOEXTENSIONS_WRAPPEE" --help 2>&1 | sed -e "${splitPattern}p" -e "1,${splitPattern}d"
 }
 
 countsExtension()
@@ -366,7 +366,7 @@ parseCommand()
 			    shift; wcdoArgs+=(--predicate-command '! git-existsremote');;
 
 	    --)		    let dashdashCnt+=1
-			    if [ "$GIT_DOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND" ]; then
+			    if [ "$GIT_WCDOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND" ]; then
 				case $dashdashCnt in
 				    1)	if [ ${#dashdashArgs[@]} -eq 0 ]; then
 					    # -- ARGS
@@ -397,7 +397,7 @@ parseCommand()
 				break
 			    fi
 			    ;;
-	    *)		    if [ "$GIT_DOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND" ]; then
+	    *)		    if [ "$GIT_WCDOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND" ]; then
 				if [ $dashdashCnt -ge 2 ]; then
 				    # Already saw -- ARGS ... --
 				    if [ "${1:0:1}" = '-' ]; then
@@ -454,7 +454,7 @@ parseCommand()
 		wcdoArgs+=(--predicate-command 'git untracked')
 		if [ $# -eq 0 ]; then
 		    wcdoArgs+=("${shellInteractiveWcdoArgs[@]}" --command "$quotedShell -i")
-		    echo "Note: To abort the iteration of $GIT_DOEXTENSIONS_WHAT, use \"exit 126\"."
+		    echo "Note: To abort the iteration of $GIT_WCDOEXTENSIONS_WHAT, use \"exit 126\"."
 		else
 		    printf -v quotedSimpleCommand '%q ' "$@"
 		    wcdoArgs+=("${shellCommandWcdoArgs[@]}" --command "${quotedSimpleCommand# }")
@@ -466,7 +466,7 @@ parseCommand()
 		wcdoArgs+=(--predicate-command 'git-dirty --quiet')
 		if [ $# -eq 0 ]; then
 		    wcdoArgs+=("${shellInteractiveWcdoArgs[@]}" --command "$quotedShell -i")
-		    echo "Note: To abort the iteration of $GIT_DOEXTENSIONS_WHAT, use \"exit 126\"."
+		    echo "Note: To abort the iteration of $GIT_WCDOEXTENSIONS_WHAT, use \"exit 126\"."
 		else
 		    printf -v quotedSimpleCommand '%q ' "$@"
 		    wcdoArgs+=("${shellCommandWcdoArgs[@]}" --command "${quotedSimpleCommand# }")
@@ -478,7 +478,7 @@ parseCommand()
 		wcdoArgs+=(--predicate-command 'git-stageable')
 		if [ $# -eq 0 ]; then
 		    wcdoArgs+=("${shellInteractiveWcdoArgs[@]}" --command "$quotedShell -i")
-		    echo "Note: To abort the iteration of $GIT_DOEXTENSIONS_WHAT, use \"exit 126\"."
+		    echo "Note: To abort the iteration of $GIT_WCDOEXTENSIONS_WHAT, use \"exit 126\"."
 		else
 		    printf -v quotedSimpleCommand '%q ' "$@"
 		    wcdoArgs+=("${shellCommandWcdoArgs[@]}" --command "${quotedSimpleCommand# }")
@@ -496,7 +496,7 @@ parseCommand()
 		wcdoArgs+=(--predicate-command "git wips --quiet${quotedWipsArgs}")
 		if [ $# -eq 0 ]; then
 		    wcdoArgs+=("${shellInteractiveWcdoArgs[@]}" --command "git wips${quotedWipsArgs} && $quotedShell -i")
-		    echo "Note: To abort the iteration of $GIT_DOEXTENSIONS_WHAT, use \"exit 126\"."
+		    echo "Note: To abort the iteration of $GIT_WCDOEXTENSIONS_WHAT, use \"exit 126\"."
 		else
 		    printf -v quotedSimpleCommand '%q ' "$@"
 		    wcdoArgs+=("${shellCommandWcdoArgs[@]}" --command "${quotedSimpleCommand# }")
@@ -514,7 +514,7 @@ parseCommand()
 		wcdoArgs+=(--predicate-command "git-existsremote upstream && git-progresswips --quiet${quotedWipsArgs}")
 		if [ $# -eq 0 ]; then
 		    wcdoArgs+=("${shellInteractiveWcdoArgs[@]}" --command "git-progresswips${quotedWipsArgs} && $quotedShell -i")
-		    echo "Note: To abort the iteration of $GIT_DOEXTENSIONS_WHAT, use \"exit 126\"."
+		    echo "Note: To abort the iteration of $GIT_WCDOEXTENSIONS_WHAT, use \"exit 126\"."
 		else
 		    printf -v quotedSimpleCommand '%q ' "$@"
 		    wcdoArgs+=("${shellCommandWcdoArgs[@]}" --command "${quotedSimpleCommand# }")
@@ -562,7 +562,7 @@ parseCommand()
 		wcdoArgs+=("${shellInteractiveWcdoArgs[@]}")
 		# Succeed if a single working copy has WIP.
 		wcdoArgs+=(--single-success)
-		echo "Note: To abort the iteration of $GIT_DOEXTENSIONS_WHAT, use \"exit 126\"."
+		echo "Note: To abort the iteration of $GIT_WCDOEXTENSIONS_WHAT, use \"exit 126\"."
 		args=("$@")
 		;;
 	    browse|ci-status|compare|delete|pull-request|fork|release|sync)
@@ -574,7 +574,7 @@ parseCommand()
 	    cr|crrecent|crstats|issue|pr|prtitle|reviews)
 		wcdoArgs+=(--single-success)
 		# These hub commands need a remote.
-		if [ "$GIT_DOEXTENSIONS_EXCLUDE_FORKS" ]; then
+		if [ "$GIT_WCDOEXTENSIONS_EXCLUDE_FORKS" ]; then
 		    # This setting indicates that I only care about my own projects,
 		    # not my forks of other projects.
 		    wcdoArgs+=(--predicate-command 'git-existsremote origin && ! git-existsremote upstream')
@@ -585,7 +585,7 @@ parseCommand()
 		;;
 	    labels)
 		# This hub command needs a remote.
-		if [ "$GIT_DOEXTENSIONS_EXCLUDE_FORKS" ]; then
+		if [ "$GIT_WCDOEXTENSIONS_EXCLUDE_FORKS" ]; then
 		    # This setting indicates that I only care about my own projects,
 		    # not my forks of other projects.
 		    wcdoArgs+=(--predicate-command 'git-existsremote origin && ! git-existsremote upstream')
@@ -732,8 +732,8 @@ parseCommand()
 executeCommand()
 {
     if [ ${#accumulationCommand[@]} -eq 0 ]; then
-	exec "$GIT_DOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}"
+	exec "$GIT_WCDOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}"
     else
-	"$GIT_DOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}" | "${accumulationCommand[@]}"
+	"$GIT_WCDOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}" | "${accumulationCommand[@]}"
     fi
 }

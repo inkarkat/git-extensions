@@ -43,7 +43,7 @@ typeset -a wcs=()
 parseCustomInto()
 {
     local intoVarName="${1?}"; shift
-    # git-do-extensions doesn't understand our custom options, so they are
+    # git-wcdo-extensions doesn't understand our custom options, so they are
     # intermingled with the wcs (if passed before them) or in the unknown arguments
     # (if after the dashdash arguments); we need to separate them on our own.
     while [ $# -ne 0 ]
@@ -68,13 +68,13 @@ parseCustomInto()
     done
 }
 
-# Use git-do-extensions for parsing; this avoids duplicating the wcdo-args once
+# Use git-wcdo-extensions for parsing; this avoids duplicating the wcdo-args once
 # more, and allows us to handle the options added by the extension (like
 # --dirty), too.
-GIT_DOEXTENSIONS_WRAPPEE=git-wc-with-suffix-do
-GIT_DOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND=t
-: ${GIT_DOEXTENSIONS_WHAT:=working copies}
-source "${libDir}/git-do-extensions.sh" || exit 3
+GIT_WCDOEXTENSIONS_WRAPPEE=git-wc-with-suffix-do
+GIT_WCDOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND=t
+: ${GIT_WCDOEXTENSIONS_WHAT:=working copies}
+source "${libDir}/git-wcdo-extensions.sh" || exit 3
 
 parseCommand "$@"
 if [ "${wcdoArgs[*]:(-1)}" = -- ]; then
@@ -84,7 +84,7 @@ fi
 parseCustomInto wcs "${dashdashArgs[@]}"
 parseCustomInto '' "${unknownOptions[@]}"
 
-${DEBUG:+dump-args --on-debug -- "$GIT_DOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${wcs[@]}" -- "${args[@]}"}
+${DEBUG:+dump-args --on-debug -- "$GIT_WCDOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${wcs[@]}" -- "${args[@]}"}
 ${DEBUG:+dump-args --on-debug --module verbose -a wcdoCommandArgs -- "${wcdoCommandArgs[@]}"}
 ${DEBUG:+dump-args --on-debug --module verbose -a wcdoArgs -- "${wcdoArgs[@]}"}
 ${DEBUG:+dump-args --on-debug --module verbose -a wcs -- "${wcs[@]}"}
@@ -129,5 +129,5 @@ done
 dashdashArgs=("${wcWithSuffixes[@]}" --)    # executeCommand() takes dashdashArgs as the working copies.
 GIT_WCDO_STORE_SUBCOMMAND='wc-with-suffix' \
 GIT_WCDO_STORE_SUBJECT="${GIT_WCDO_STORE_SUBJECT-$(pathAsFilename --as-is --encode -- "${wcWithSuffixes[0]}")-${#wcWithSuffixes[@]}}" \
-GIT_DOEXTENSIONS_WRAPPEE=git-wcdo-core \
+GIT_WCDOEXTENSIONS_WRAPPEE=git-wcdo-core \
     executeCommand  # Do not invoke git-wcdo-core directly, so that a potential accumulationCommand is applied as well.

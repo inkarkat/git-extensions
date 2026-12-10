@@ -279,12 +279,12 @@ parseCommand()
 			    set --
 			    ;;
 			countmaxdaycommitsall*)
-			    countCommand="git $1 countmaxdaycommits${2#countmaxdaycommitsall}"; shift
+			    countCommand="git $1 countmaxdaycommits${2#countmaxdaycommitsall}"; shift; shift
 			    logonlyStdinExtension git-countmaxdaycommits "$countCommand" "$@"
 			    set --
 			    ;;
 			commitsperdayall*)
-			    countCommand="git $1 commitsperday${2#commitsperdayall}"; shift
+			    countCommand="git $1 commitsperday${2#commitsperdayall}"; shift; shift
 			    logonlyStdinExtension git-commitsperday "$countCommand" "$@"
 			    set --
 			    ;;

@@ -137,6 +137,7 @@ ss@(?([bwcag])?(st|i|I|samefiles)|changed|touched)|\
 sls?(g|changed|touched)|\
 dp[sg]|dpl?(s)[sg]|dpls@(changed|touched)|\
 commitage|datediff|\
+@(who@(@(created|lasttouched|did|contributed|what)?(overtime|overweeks|overmonths|overyears)|owns|when|first|last)|@(mine|others|team)@(when|first|last))?(st|i|I|samefiles)|who@(g|changed|touched)|whodidf|\
 subchanges|superchanges|subrevl@(?(o)g|c)\
 )
 	logScopeCommand -2 "$gitCommand" RANGE "$@";;
@@ -197,6 +198,7 @@ lc?(l)@(g|changed|touched)?(except)by|\
 @(@(log?(v)|show)@(last|first)|@(l?(o)g?(v)|count))@(g|changed|touched)?(except)by|\
 l?(o)g?([fv]|merges)?(except)by|\
 @(l?(o)|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat)|l?(o)gtitleg|brlifetimes|devstat)?(except)by|\
+who@(when|first|last)by?(st|i|I|samefiles)|\
 activity?(except)by\
 )
 	[[ "$gitCommand" = lg?(except)by ]] && gitCommand="onelinelog${gitCommand#lg}"

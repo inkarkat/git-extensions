@@ -131,6 +131,7 @@ revert@(g|changed|touched|commit@(g|changed|touched))|\
 @(correct|fix@(up|amend|wording)|commit@(identical|like|relate|continue)|amendrelate)@(g|changed|touched|st|i|I)|\
 detach@(g|changed|touched)|\
 commitage|datediff|\
+@(who@(@(created|lasttouched|did|contributed|what)?(overtime|overweeks|overmonths|overyears)|owns|when|first|last)|@(mine|others|team)@(when|first|last))?(st|i|I|samefiles)|who@(g|changed|touched)|whodidf|\
 subchanges|superchanges|subrevl@(?(o)g|c)\
 )
 	branchWithRangeCommand "$gitCommand" "$@";;
@@ -179,6 +180,7 @@ lc?(l)@(g|changed|touched)?(except)by|\
 @(@(log?(v)|show)@(last|first)|@(l?(o)g?(v)|count))@(g|changed|touched)?(except)by|\
 l?(o)g?([fv]|merges)?(except)by|\
 @(l?(o)|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat)|l?(o)gtitleg|brlifetimes|devstat)?(except)by|\
+who@(when|first|last)by?(st|i|I|samefiles)|\
 activity?(except)by\
 )
 	[[ "$gitCommand" = lg?(except)by ]] && gitCommand="onelinelog${gitCommand#lg}"

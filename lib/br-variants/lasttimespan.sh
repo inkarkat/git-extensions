@@ -65,7 +65,7 @@ l@([cg]|og|ogv|ghi)ofchangesetfiles@(st|i|I|samefiles)|\
 @(files|version|tag)@(last|first)@(g|changed|touched)|\
 lc?(h|@(st|i|I|samefiles))?(mine|others|team)|\
 lc@(?(l)?(f)|?(f)@(mine|others|team))|\
-@(l?(o)g?([fv]|merges)|l?([ho])|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat|files?(st|i|I|samefiles))|log?(v)@(st|i|I|samefiles)|l?(o)gtitle?(f)g|brlifetimes|devstat)?(mine|others|team)|\
+@(l?(o)g?([fv]|merges)|l?([ho])|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat|files?(st|i|I|samefiles))|log?(v)@(st|i|I|samefiles)|l?(o)gtitle?(f)g|activity|brlifetimes|devstat)?(mine|others|team)|\
 @(brlifetimes|logmsgstat)byeach|\
 log?(mod|added|deleted|renamed)?(files)|glog|log@(browse|size|trailers|prlinks)|\
 lg@(rel|tagged|st|i|I|samefiles)|\
@@ -78,7 +78,8 @@ co[pr]s?(s)|\
 revert@(g|changed|touched|commit@(g|changed|touched))|\
 @(correct|fix@(up|amend|wording)|commit@(identical|like|relate|continue)|amendrelate)@(g|changed|touched|st|i|I)|\
 detach@(g|changed|touched)|\
-commitage|datediff\
+commitage|datediff|\
+@(who@(@(created|lasttouched|did|contributed|what)?(overtime|overweeks|overmonths|overyears)|owns|when|first|last)|@(mine|others|team)@(when|first|last))?(st|i|I|samefiles)|who@(g|changed|touched)|whodidf\
 )
 	timespanCommand -2 "$gitCommand" TIMESPAN "$@";;
 
@@ -90,6 +91,7 @@ l?(c?(f|h|st|i|I|samefiles)|h|g|og?(files?(st|i|I|samefiles)|st|i|I|samefiles))?
 @(@(log?(v)|show)@(last|first)|@(lc?(l)|l?(o)g?(v)|count))@(g|changed|touched)?(except)by|\
 lc@(?(l)?(f)|?(f))?(except)by|\
 @(l?(o)g?([fv]|merges)|l?(o)|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat)|log?(v)@(st|i|I|samefiles)|l?(o)gtitleg|brlifetimes|devstat)?(except)by|\
+who@(when|first|last)by?(st|i|I|samefiles)|\
 activity?(except)by\
 )
 	[[ "$gitCommand" = lg?(except)by ]] && gitCommand="onelinelog${gitCommand#lg}"
@@ -272,9 +274,6 @@ revertcommit|\
 	filesAppendix=" $quotedAuthorsAndRange" \
 	    selectedFilesCommand --command "$scope changesetfilesherepassedfiles $quotedAuthorsAndRange --"
 	;;
-
-    activity?(mine|others|team))
-	$EXEC echo "Note: $gitCommand would just trim activity to ${scopeWhat}.";;
 
     emaillog)
 	timespanCommand -3 email-command log TIMESPAN "$@";;

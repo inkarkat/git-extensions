@@ -121,6 +121,7 @@ lc?(l)@(g|changed|touched)?(except)by|\
 @(@(log?(v)|show)@(last|first)|@(l?(o)g?(v)|count))@(g|changed|touched)?(except)by|\
 l?(o)g?([fv]|merges)?(except)by|\
 @(l?(o)|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat)|l?(o)gtitleg|brlifetimes|devstat)?(except)by|\
+who@(when|first|last)by?(st|i|I|samefiles)|\
 activity?(except)by\
 )
 	[ "$gitCommand" = lgby ] && gitCommand='onelinelog'

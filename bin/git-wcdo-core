@@ -1,9 +1,9 @@
 #!/bin/bash
 
-# $GIT_WCDOCORE_COLOR allows to set a default color mode (overwritten by a --color arg) to bypass wrapper scripts that already include the -- [SIMPLECOMMAND].
-: ${GIT_WCDOCORE_COMMAND_JOINER=;}
-: ${GIT_WCDOCORE_EXEC_END=;}
-: ${GIT_WCDOCORE_PREDICATECOMMAND_JOINER=&&}
+# $GIT_WCDO_COLOR allows to set a default color mode (overwritten by a --color arg) to bypass wrapper scripts that already include the -- [SIMPLECOMMAND].
+: ${GIT_WCDO_COMMAND_JOINER=;}
+: ${GIT_WCDO_EXEC_END=;}
+: ${GIT_WCDO_PREDICATECOMMAND_JOINER=&&}
 : ${GIT_WCDO_PROGRESS_WHAT=working copy}
 
 hasProgressNotification=; type -t progressNotification >/dev/null && hasProgressNotification=t
@@ -12,7 +12,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s%s %s\n' "$(basename "$1")" '[--no-pager] [--no-header|--only-successful-dirs|--only-successful-headers|--only-failing-dirs|--only-failing-headers] [--branch-name]' "${hasProgressNotification:+ [--progress SINK]}" "[-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS] [--skip-files] [-s|--skip-foreign|--foreign-command \"COMMANDLINE\" [...]] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_WCDOCORE_EXEC_END} [--predicate-exec ...] | --repeat] [-c|--command \"COMMANDLINE\" [-c ...] | --exec SIMPLECOMMAND [...] ${GIT_WCDOCORE_EXEC_END} [--exec ...]] [--] WORKING-COPY [...] [-- SIMPLECOMMAND ...] [-?|-h|--help]"
+    printf 'Usage: %q %s%s %s\n' "$(basename "$1")" '[--no-pager] [--no-header|--only-successful-dirs|--only-successful-headers|--only-failing-dirs|--only-failing-headers] [--branch-name]' "${hasProgressNotification:+ [--progress SINK]}" "[-i|--interactive] [--separate-errors] [--no-git-color] [--single-success] [--status-99-is-noop] [--abort-on-failure|-X|--abort-on EXIT_STATUS] [--skip-files] [-s|--skip-foreign|--foreign-command \"COMMANDLINE\" [...]] [[--not] -P|--predicate-command \"COMMANDLINE\" [-P ...]|--predicate-exec SIMPLECOMMAND [...] ${GIT_WCDO_EXEC_END} [--predicate-exec ...] | --repeat] [-c|--command \"COMMANDLINE\" [-c ...] | --exec SIMPLECOMMAND [...] ${GIT_WCDO_EXEC_END} [--exec ...]] [--] WORKING-COPY [...] [-- SIMPLECOMMAND ...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -90,11 +90,11 @@ Puts a header line (unless --no-header) that contains the WORKING-COPY name
 			WORKING-COPY) fails. This is an alternative to
 				--command "if CMD; then COMMANDLINE; fi"
 			that lets you still use SIMPLECOMMAND.
-    --predicate-exec CMD [...] ${GIT_WCDOCORE_EXEC_END}
+    --predicate-exec CMD [...] ${GIT_WCDO_EXEC_END}
 			Skip working copies where CMD (executed in the
 			WORKING-COPY) fails; all following arguments are taken
 			to be arguments to the CMD until an argument consisting
-			of '${GIT_WCDOCORE_EXEC_END}' is encountered.
+			of '${GIT_WCDO_EXEC_END}' is encountered.
     --not		Invert the predicate so that working copies are skipped
 			where CMD succeeds.
     --repeat		Consider the same working copies as were iterated over
@@ -108,9 +108,9 @@ Puts a header line (unless --no-header) that contains the WORKING-COPY name
 			    $(basename "$1") [...] [--] SIMPLECOMMAND
 			CMD can refer to the current working copy's root dirspec
 			as \$ROOT and to the name of the working copy as \$NAME.
-    --exec CMD [...] ${GIT_WCDOCORE_EXEC_END}	Execute CMD (in WORKING-COPY); all following arguments
+    --exec CMD [...] ${GIT_WCDO_EXEC_END}	Execute CMD (in WORKING-COPY); all following arguments
 			are taken to be arguments to the CMD until an argument
-			consisting of '${GIT_WCDOCORE_EXEC_END}' is encountered.
+			consisting of '${GIT_WCDO_EXEC_END}' is encountered.
 Note: For paging and headers, this command has to control Git's color output.
 Pass --no-git-color if "git SIMPLECOMMAND" does not support the --color=...
 arguments. (For COMMANDLINE you have to insert "\${gitColorArg[@]}" yourself.)
@@ -149,7 +149,7 @@ progressSink=
 isInteractive=
 errorRedir='2>&1'
 isGitColor=t
-typeset -a colorArg=(${GIT_WCDOCORE_COLOR:+--color} ${GIT_WCDOCORE_COLOR})
+typeset -a colorArg=(${GIT_WCDO_COLOR:+--color} ${GIT_WCDO_COLOR})
 isDoneWorkingCopies=
 typeset -a wcArgs=()
 isRepeat=
@@ -163,39 +163,39 @@ do
 	--status-99-is-noop)	shift; isStatus99Noop=t;;
 	--skip-files)		shift; isSkipFiles=t;;
 	--skip-foreign|-s)	shift; isSkipForeign=t;;
-	--foreign-command)	shift; foreignCommands+="${foreignCommands:+ $GIT_WCDOCORE_COMMAND_JOINER }$1"; shift;;
-	--predicate-command|-P)	shift; predicateCommands+="${predicateCommands:+ $GIT_WCDOCORE_PREDICATECOMMAND_JOINER }$1"; shift;;
+	--foreign-command)	shift; foreignCommands+="${foreignCommands:+ $GIT_WCDO_COMMAND_JOINER }$1"; shift;;
+	--predicate-command|-P)	shift; predicateCommands+="${predicateCommands:+ $GIT_WCDO_PREDICATECOMMAND_JOINER }$1"; shift;;
 	--predicate-exec)	shift
 				cmd=
-				while [ $# -gt 0 -a "$1" != "$GIT_WCDOCORE_EXEC_END" ]
+				while [ $# -gt 0 -a "$1" != "$GIT_WCDO_EXEC_END" ]
 				do
 				    printf -v quotedArg %q "$1"
 				    cmd+="${cmd:+ }${quotedArg}"
 				    shift
 				done
 				if [ $# -eq 0 ]; then
-				    echo "ERROR: --predicate-exec command must be concluded with '${GIT_WCDOCORE_EXEC_END}'"; echo; printUsage "$0"
+				    echo "ERROR: --predicate-exec command must be concluded with '${GIT_WCDO_EXEC_END}'"; echo; printUsage "$0"
 				    exit 2
 				fi >&2
 				shift
-				predicateCommands+="${predicateCommands:+ $GIT_WCDOCORE_PREDICATECOMMAND_JOINER }${cmd}"
+				predicateCommands+="${predicateCommands:+ $GIT_WCDO_PREDICATECOMMAND_JOINER }${cmd}"
 				;;
 	--not)			shift; predicateComparison=-ne;;
-	--command|-c)		shift; commands+="${commands:+ $GIT_WCDOCORE_COMMAND_JOINER }$1"; shift;;
+	--command|-c)		shift; commands+="${commands:+ $GIT_WCDO_COMMAND_JOINER }$1"; shift;;
 	--exec)			shift
 				cmd=
-				while [ $# -gt 0 -a "$1" != "$GIT_WCDOCORE_EXEC_END" ]
+				while [ $# -gt 0 -a "$1" != "$GIT_WCDO_EXEC_END" ]
 				do
 				    printf -v quotedArg %q "$1"
 				    cmd+="${cmd:+ }${quotedArg}"
 				    shift
 				done
 				if [ $# -eq 0 ]; then
-				    echo "ERROR: --exec command must be concluded with '${GIT_WCDOCORE_EXEC_END}'"; echo; printUsage "$0"
+				    echo "ERROR: --exec command must be concluded with '${GIT_WCDO_EXEC_END}'"; echo; printUsage "$0"
 				    exit 2
 				fi >&2
 				shift
-				commands+="${commands:+ $GIT_WCDOCORE_COMMAND_JOINER }${cmd}"
+				commands+="${commands:+ $GIT_WCDO_COMMAND_JOINER }${cmd}"
 				;;
 	--no-pager)		shift; pager=();;
 	--no-header)		shift; isHeader=; useWithHeader=;;
@@ -297,7 +297,7 @@ if [ $# -gt 0 ]; then
     # Combine --command and SIMPLECOMMAND; need to quote SIMPLECOMMAND to
     # undo the effects of eval.
     printf -v quotedSimpleCommand '%q ' "${gitCommand[@]}" "$@"
-    commands+="${commands:+ $GIT_WCDOCORE_COMMAND_JOINER }${quotedSimpleCommand% }"
+    commands+="${commands:+ $GIT_WCDO_COMMAND_JOINER }${quotedSimpleCommand% }"
 fi
 if [ -z "$commands" ]; then
     useWithHeader=

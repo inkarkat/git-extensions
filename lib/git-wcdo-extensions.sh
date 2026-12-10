@@ -327,7 +327,7 @@ parseCommand()
 			    wcdoArgs+=("$1" "$2"); shift; shift;;
 	    --predicate-exec)
 			    wcdoArgs+=("$1"); shift
-			    while [ $# -gt 0 -a "$1" != "${GIT_WCDOCORE_EXEC_END-;}" ]
+			    while [ $# -gt 0 -a "$1" != "${GIT_WCDO_EXEC_END-;}" ]
 			    do
 				wcdoArgs+=("$1"); shift
 			    done

@@ -196,24 +196,40 @@ typeset -a sourceRevisions=()
 typeset -a gitSourceCommandArgs=()
 gitFromCommand=
 isWrapper=
+option() { :; }
+parameter() { :; }
+parameterToSep() { :; }
+argCount() { :; }
+endOfOptionsAndParameters() { :; }
+noUnderstand() { :; }
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	    shift; printLongUsage "$0"; exit 0;;
-	--abort-on-failure) shift; abortComparison=-ne; abortStatus=0;;
-	--abort-on|-X)	    shift; abortStatus="$1"; shift;;
-	--single-success)   shift; isSingleSuccess=t;;
-	--status-99-is-noop)	shift; isStatus99Noop=t;;
-	--no-pager)	    shift; pager=();;
-	--no-header)	    shift; isHeader=;;
-	--progress)	    shift; progressSink="$1"; shift;;
-	--interactive|-i)   shift; isInteractive=t; pager=(); isHeader=; progressSink='addendum';;
-	--separate-errors)  shift; errorRedir='';;
-	--no-git-color)	    shift; isGitColor=;;
-	--no-color|--color=*)	colorArg=("$1"); shift;;
-	--color)		colorArg=("$1" "$2"); shift; shift;;
+	--understands)	shift
+		    option() { printf 1; exit 0; }
+		    parameter() { printf 2; exit 0; }
+		    parameterToSep() { argCount "$@"; }
+		    argCount() { local argCount="${1:?}"; printf $argCount; exit 0; }
+		    endOfOptionsAndParameters() { exit 99; }
+		    noUnderstand() { exit 1; }
+		    ;;
+
+	--abort-on-failure) shift; abortComparison=-ne; abortStatus=0; option;;
+	--abort-on|-X)	    shift; abortStatus="$1"; shift; parameter;;
+	--single-success)   shift; isSingleSuccess=t; option;;
+	--status-99-is-noop)
+			    shift; isStatus99Noop=t; option;;
+	--no-pager)	    shift; pager=(); option;;
+	--no-header)	    shift; isHeader=; option;;
+	--progress)	    shift; progressSink="$1"; shift; parameter;;
+	--interactive|-i)   shift; isInteractive=t; pager=(); isHeader=; progressSink='addendum'; option;;
+	--separate-errors)  shift; errorRedir=''; option;;
+	--no-git-color)	    shift; isGitColor=; option;;
+	--no-color|--color=*)	colorArg=("$1"); shift; option;;
+	--color)		colorArg=("$1" "$2"); shift; shift; parameter;;
 	--${GIT_REFDO_WHAT_ARG})
-			    shift
+			    originalArgNum=$#; shift
 			    while [ $# -gt 0 -a "$1" != "$GIT_REFDO_REVISIONS_END" ]
 			    do
 				sourceRevisions+=("$1")
@@ -224,13 +240,14 @@ do
 				exit 2
 			    fi >&2
 			    shift
+			    argCount $((originalArgNum - $#))
 			    ;;
 	--max-${GIT_REFDO_WHAT_ARG}|-L)
-			    shift; revisionNum="$1"; shift;;
-	--not)		    shift; predicateComparison=-ne;;
+			    shift; revisionNum="$1"; shift; parameter;;
+	--not)		    shift; predicateComparison=-ne; option;;
 	--predicate-command|-P)
-			    shift; predicateCommands+="${predicateCommands:+ $GIT_REFDO_PREDICATECOMMAND_JOINER }$1"; shift;;
-	--predicate-exec)   shift
+			    shift; predicateCommands+="${predicateCommands:+ $GIT_REFDO_PREDICATECOMMAND_JOINER }$1"; shift; parameter;;
+	--predicate-exec)   originalArgNum=$#; shift
 			    cmd=
 			    printf -v escapedRevisionMarker %q "$revisionMarker"
 			    while [ $# -gt 0 -a "$1" != "$GIT_REFDO_EXEC_END" ]
@@ -245,9 +262,10 @@ do
 			    fi >&2
 			    shift
 			    predicateCommands+="${predicateCommands:+ $GIT_REFDO_PREDICATECOMMAND_JOINER }${cmd}"
+			    argCount $((originalArgNum - $#))
 			    ;;
-	--command|-c)	shift; commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }$1"; shift; isWrapper=;;
-	--wrapper-exec)	shift
+	--command|-c)	shift; commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }$1"; shift; isWrapper=; parameter;;
+	--wrapper-exec)	originalArgNum=$#; shift
 			# This is an undocumented variant of --exec that adds trailing SIMPLECOMMAND
 			# arguments to its command instead of defining a separate command.
 			isWrapper=t
@@ -262,8 +280,9 @@ do
 			fi >&2
 			shift
 			addGitCommand "${wrapperGitCommand[@]}"
+			argCount $((originalArgNum - $#))
 			;;
-	--exec)		shift
+	--exec)		originalArgNum=$#; shift
 			cmd=
 			printf -v escapedRevisionMarker %q "$revisionMarker"
 			while [ $# -gt 0 -a "$1" != "$GIT_REFDO_EXEC_END" ]
@@ -278,9 +297,10 @@ do
 			fi >&2
 			shift
 			commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }${cmd}"
+			argCount $((originalArgNum - $#))
 			isWrapper=
 			;;
-	--from)		shift
+	--from)		originalArgNum=$#; shift
 			printf -v escapedFromMarker %q "$fromMarker"
 			while [ $# -gt 0 -a "$1" != "$GIT_REFDO_FROM_END" ]
 			do
@@ -297,38 +317,43 @@ do
 			    echo 'ERROR: --from must be followed by at least one ARGUMENT.'; echo; printUsage "$0"
 			    exit 2
 			fi >&2
+			argCount $((originalArgNum - $#))
 			;;
 	-)		if [ "$isWrapper" ]; then
-			    commands+=" $1"; shift
+			    commands+=" $1"; shift; argCount 1
 			elif [ -z "$GIT_REFDO_SOURCE_COMMAND" ]; then
-			    shift; readarray -O ${#sourceRevisions[@]} -t sourceRevisions
+			    shift; argCount 1; readarray -O ${#sourceRevisions[@]} -t sourceRevisions
 			else
-			    break
+			    endOfOptionsAndParameters; break
 			fi
 			;;
 	--)		if [ "$isWrapper" ]; then
 			    commands+=" $1"; shift
+			    argCount 1
 			else
-			    shift; break
+			    endOfOptionsAndParameters; shift; break
 			fi
 			;;
 	-*)		if [ -n "$GIT_REFDO_SOURCE_COMMAND" ] && argCount=$(eval "$GIT_REFDO_SOURCE_COMMAND" '--understands "$@"'); then
 			    gitSourceCommandArgs+=("${@:1:argCount}")
 			    shift $argCount
+			    argCount $argCount
 			elif [ $? -eq 2 ]; then
 			    exit 2
 			elif [ "$isWrapper" ]; then
 			    printf -v quotedArg %q "$1"
 			    commands+=" $quotedArg"; shift
+			    argCount 1
 			else
-			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			    noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
 			fi
 			;;
 	*)		if [ "$isWrapper" ]; then
 			    printf -v quotedArg %q "$1"
 			    commands+=" $quotedArg"; shift
+			    argCount 1
 			else
-			    break
+			    endOfOptionsAndParameters; break
 			fi
 			;;
     esac

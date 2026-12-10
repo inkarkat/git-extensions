@@ -147,7 +147,7 @@ byEachCommandExtension()
     local byEachCommand="${1:?}"; shift
     local scopedAndFilteredByEachCommand="${1:?}"; shift
     local refdoCommand="$(basename -- "$0")"; refdoCommand="${refdoCommand#git-}"
-    local quotedRefdoCommand; printf -v quotedRefdoCommand '%q ' "$refdoCommand" "${refdoCommandArgs[@]}" --no-header --no-git-color "${refdoArgs[@]}" "${args[@]}"
+    local quotedRefdoCommand; printf -v quotedRefdoCommand '%q ' "$refdoCommand" --no-header --no-git-color "${refdoArgs[@]}" "${args[@]}"
 
     # The current refdo-command needs to be injected into git-segregated-user-command
     # to obtain all users found in all working copies (not just the current
@@ -166,7 +166,7 @@ overtimeCommandExtension()
     local overtimeCommand="${1:?}"; shift
     local scopedAndFilteredOvertimeCommand="${1:?}"; shift
     local refdoCommand="$(basename -- "$0")"; refdoCommand="${refdoCommand#git-}"
-    local quotedRefdoCommand; printf -v quotedRefdoCommand '%q ' "$refdoCommand" "${refdoCommandArgs[@]}" --no-header --no-git-color "${refdoArgs[@]}" "${args[@]}"
+    local quotedRefdoCommand; printf -v quotedRefdoCommand '%q ' "$refdoCommand" --no-header --no-git-color "${refdoArgs[@]}" "${args[@]}"
 
     # The current refdo-command needs to be injected into $overtimeCommand to iterate
     # over all working copies (for each date range). Unlike
@@ -179,7 +179,6 @@ overtimeCommandExtension()
 }
 
 typeset -a refdoArgs=()
-typeset -a refdoCommandArgs=()
 typeset -a args=()
 typeset -a accumulationCommand=()
 
@@ -190,57 +189,21 @@ parseCommand()
 	${DEBUG:+debuglogf 'Parsing %s' "$1"}
 	case "$1" in
 	    --help|-h|-\?)  shift; printExtendedUsage "$0"; exit 0;;
-
-	    --command|-c)
-			    refdoCommandArgs+=("$1" "$2"); shift; shift;;
-	    -+([i])|-)
-			    refdoArgs+=("$1"); shift;;
-	    --@(no-pager|no-header|interactive|separate-errors|no-git-color|no-color|color=*|abort-on-failure|single-success|status-99-is-noop|not))
-			    refdoArgs+=("$1"); shift;;
-	    -[LPX])
-			    refdoArgs+=("$1" "$2"); shift; shift;;
-	    --@(abort-on|color|max-${GIT_REFDO_WHAT_ARG}|progress|predicate-command))
-		    refdoArgs+=("$1" "$2"); shift; shift;;
-	    --@(exec|predicate-exec|wrapper-exec))
-			    refdoArgs+=("$1"); shift
-			    while [ $# -gt 0 -a "$1" != "${GIT_REFDO_EXEC_END?}" ]
-			    do
-				refdoArgs+=("$1"); shift
-			    done
-			    refdoArgs+=("$1"); shift
+	    -*)		    if argCount=$("$GIT_REFDOEXTENSIONS_WRAPPEE" --understands "$@"); then
+				refdoArgs+=("${@:1:argCount}")
+				shift $argCount
+			    elif [ $? -eq 2 ]; then
+				exit 2
+			    else
+				{ echo "ERROR: Unknown option \"$1\"!"; echo; printExtendedUsage "$0"; } >&2; exit 2
+			    fi
 			    ;;
-	    --from)
-			    refdoArgs+=("$1"); shift
-			    while [ $# -gt 0 -a "$1" != "${GIT_REFDO_FROM_END?}" ]
-			    do
-				refdoArgs+=("$1"); shift
-			    done
-			    refdoArgs+=("$1"); shift
-			    ;;
-	    --${GIT_REFDO_WHAT_ARG})
-			    refdoArgs+=("$1"); shift
-			    while [ $# -gt 0 -a "$1" != "${GIT_REFDO_REVISIONS_END?}" ]
-			    do
-				refdoArgs+=("$1"); shift
-			    done
-			    refdoArgs+=("$1"); shift
-			    ;;
-	    --)		    refdoArgs+=("$1"); shift; break;;
-	    -*)		if [ -n "$GIT_REFDO_SOURCE_COMMAND" ] && argCount=$(eval "$GIT_REFDO_SOURCE_COMMAND" '--understands "$@"'); then
-			    refdoArgs+=("${@:1:argCount}")
-			    shift $argCount
-			elif [ $? -eq 2 ]; then
-			    exit 2
-			else
-			    break
-			fi
-			;;
 	    *)		    break;;
 	esac
     done
 
     ${DEBUG:+dump-args --on-debug -- "$@"}
-    if [ ${#refdoCommandArgs[@]} -eq 0 -a $# -eq 0 ]; then
+    if [ $# -eq 0 ]; then
 	:
     elif [ "${1:0:1}" != '-' ]; then
 	commandSubExtension="${wrapper:- does not exist}-$1-$2"
@@ -345,8 +308,8 @@ parseCommand()
 executeCommand()
 {
     if [ ${#accumulationCommand[@]} -eq 0 ]; then
-	exec "$GIT_REFDOEXTENSIONS_WRAPPEE" "${refdoCommandArgs[@]}" "${refdoArgs[@]}" "${args[@]}"
+	exec "$GIT_REFDOEXTENSIONS_WRAPPEE" "${refdoArgs[@]}" "${args[@]}"
     else
-	"$GIT_REFDOEXTENSIONS_WRAPPEE" "${refdoCommandArgs[@]}" "${refdoArgs[@]}" "${args[@]}" | "${accumulationCommand[@]}"
+	"$GIT_REFDOEXTENSIONS_WRAPPEE" "${refdoArgs[@]}" "${args[@]}" | "${accumulationCommand[@]}"
     fi
 }

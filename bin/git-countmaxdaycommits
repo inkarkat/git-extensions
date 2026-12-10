@@ -2,6 +2,12 @@
 set -o pipefail
 shopt -qs extglob
 
+readonly scriptDir="$([ "${BASH_SOURCE[0]}" ] && dirname -- "${BASH_SOURCE[0]}" || exit 3)"
+[ -d "$scriptDir" ] || { echo >&2 'ERROR: Cannot determine script directory!'; exit 3; }
+readonly projectDir="${scriptDir}/.."
+readonly libDir="${projectDir}/lib"
+source "${libDir}/logArgParser.sh" || exit 3
+
 LONGUSAGE=
 printLongUsage()
 {
@@ -45,14 +51,17 @@ do
 	--greater)	shift; compareArgs=(-gt "${2:?}"); shift;;
 	--smaller)	shift; compareArgs=(-lt "${2:?}"); shift;;
 
-	# Ignore options that influence commit formatting (we need just the
-	# commit indicator), and diff options.
-	-+([cmtpuz]))	shift;;
-	--@(abbrev|abbrev-commit|no-abbrev-commit|oneline|no-notes|show-signature|relative-date|parents|children|left-right|graph|cc|patch|no-patch|raw|patch-with-raw|numstat|shortstat|summary|patch-with-stat|name-only|name-status|no-color))	shift;;
-	-[U])	shift; shift;;
-	--@(abbrev|pretty|format|notes|date|unified|stat|dirstat|submodule|color|word-diff|word-diff-regex|color-words)=*)	shift;;
-	--@(pretty|format|notes|date|unified|stat|dirstat|submodule|color|word-diff|word-diff-regex|color-words))	shift; shift;;
 	--)		logArgs+=("$1"); shift; break;;
+	-*)		if argCount=$(countLogArgsInfluencingOutput "$1") \
+			    || argCount=$(countDiffArgs "$1")
+			then
+			    # Ignore options that influence commit formatting (we need just the
+			    # commit indicator), and diff options.
+			    shift $argCount
+			else
+			    logArgs+=("$1"); shift
+			fi
+			;;
 	*)		logArgs+=("$1"); shift;;
     esac
 done

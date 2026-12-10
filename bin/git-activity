@@ -77,58 +77,55 @@ oneMonthDate="$(date -d "30 days ago" "$FULL_DATE_EXPR")"
 yearToDate="$(date -d "$(date "+%Y-01-01")" "$FULL_DATE_EXPR")"
 oneYearDate="$(date -d "365 days ago" "$FULL_DATE_EXPR")"
 
+typeset -a tallies=()
 tally()
 {
     local timeRange="$1"; shift
     local timestamp="$1"; shift
 
-    totalCommitNum=$(git-count ${timestamp:+--since="$timestamp"} "$@" "${gitLogArgs[@]}") || exit $?
-    totalCommits="$totalCommitNum"
-    totalCommitsPlural=s
+    local totalCommitNum; totalCommitNum=$(git-count ${timestamp:+--since="$timestamp"} "$@" "${gitLogArgs[@]}") || return $?
+    local totalCommits="$totalCommitNum"
+    local totalCommitsPlural=s
     case "$totalCommits" in
 	0)	totalCommits='no';;
 	1)	totalCommitsPlural=;;
     esac
+    local tally
     if [ ${#userArgs[@]} -eq 0 -o $totalCommitNum -eq 0 ]; then
-	printf '%s: %s commit%s' "$timeRange" "$totalCommits" "$totalCommitsPlural"
+	printf -v tally '%s: %s commit%s' "$timeRange" "$totalCommits" "$totalCommitsPlural"
+	tallies+=("$tally")
 	return
     fi
 
-    userCommitNum=$(git-count ${timestamp:+--since="$timestamp"} "${userArgs[@]}" "$@" "${gitLogArgs[@]}") || exit $?
+    local userCommitNum; userCommitNum=$(git-count ${timestamp:+--since="$timestamp"} "${userArgs[@]}" "$@" "${gitLogArgs[@]}") || return $?
     if [ $userCommitNum -eq 0 ]; then
 	if [ "$timeRange" = 'overall' ]; then
-	    exit 4
+	    return 4
 	elif [ -n "$customRange" -a "$timeRange" = "$customRange" ]; then
-	    exit 5
+	    return 5
 	fi
     fi
 
-    userCommitProportion="$((100 * userCommitNum / totalCommitNum))"
+    local userCommitProportion=$((100 * userCommitNum / totalCommitNum))
     if [ $userCommitProportion -eq 0 ]; then
-	printf '%s: %s/%s commit%s' "$timeRange" "$userCommitNum" "$totalCommits" "$totalCommitsPlural"
+	printf -v tally '%s: %s/%s commit%s' "$timeRange" "$userCommitNum" "$totalCommits" "$totalCommitsPlural"
     else
-	printf '%s: %s/%s commit%s (%d%%)' "$timeRange" "$userCommitNum" "$totalCommits" "$totalCommitsPlural" "$userCommitProportion"
+	printf -v tally '%s: %s/%s commit%s (%d%%)' "$timeRange" "$userCommitNum" "$totalCommits" "$totalCommitsPlural" "$userCommitProportion"
     fi
+    tallies+=("$tally")
 }
 
-# Do one tally separately in order to be able to exit early in case of bad
-# passed git log arguments.
-overallTally="$(tally 'overall' '')" || exit $?
 if [ -n "$customRange" ]; then
-    customTally="$(tally "$customRange" '' "${gitCustomRangeArgs[@]}")" || exit $?
-    typeset -a tallies=(
-	"$customTally"
-	"$overallTally"
-    )
+    tally "$customRange" '' "${gitCustomRangeArgs[@]}" || exit $?
+    tally 'overall' '' || exit $?
 else
-    typeset -a tallies=()
-    tallies+=("$(tally 'today' "$todayTimestamp")")
-    [ "$weekToDate" = "$oneWeekDate" ] || tallies+=("$(tally 'week-to-date' "$weekToDate")")
-    tallies+=("$(tally 'one week' "$oneWeekDate")")
-    [ "$monthToDate" = "$oneMonthDate" ] || tallies+=("$(tally 'month-to-date' "$monthToDate")")
-    tallies+=("$(tally 'one month' "$oneMonthDate")")
-    [ "$yearToDate" = "$oneYearDate" ] || tallies+=("$(tally 'year-to-date' "$yearToDate")")
-    tallies+=("$(tally 'one year' "$oneYearDate")")
-    tallies+=("$overallTally")
+    tally 'today' "$todayTimestamp" 2>/dev/null
+    [ "$weekToDate" = "$oneWeekDate" ] || tally 'week-to-date' "$weekToDate" 2>/dev/null
+    tally 'one week' "$oneWeekDate" 2>/dev/null
+    [ "$monthToDate" = "$oneMonthDate" ] || tally 'month-to-date' "$monthToDate" 2>/dev/null
+    tally 'one month' "$oneMonthDate" 2>/dev/null
+    [ "$yearToDate" = "$oneYearDate" ] || tally 'year-to-date' "$yearToDate" 2>/dev/null
+    tally 'one year' "$oneYearDate" 2>/dev/null
+    tally 'overall' '' || exit $?
 fi
 joinBy '; ' "${tallies[@]}"

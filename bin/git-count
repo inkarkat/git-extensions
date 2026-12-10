@@ -14,7 +14,7 @@ printLongUsage()
     # This is the long "man page" when launched with the help argument.
     # It is printed to stdout to allow paging with 'more'.
     local logArgs='[<log-options>] [<revision-range>] [[--] <pathspec>...]'
-    local compareArgs='-g|--greater|-s|--smaller|-lt|-le|-eq|-ne|-ge|-gt N'
+    local compareArgs="$(count --get-short-usage compare 2>/dev/null)"
     local outputOptions='[--skip-empty]'
     $LONGUSAGE cat <<HELPDESCRIPTION
 Count the amount of distinct commits. Omit a zero count with --skip-empty.
@@ -59,9 +59,6 @@ do
 	--color)	shift; shift;;
 	--skip-empty)	shift; counter=(positiveCounter);;
 
-	--greater|-g|--smaller|-s|-lt|-le|-eq|-ne|-ge|-gt)
-			counter=(count "$1" "$2"); shift; shift;;
-
 	--log-only)	shift; action=logCommitIds;;
 	--stdin)	shift; action=countUniqueIds;;
 
@@ -72,6 +69,11 @@ do
 			    # Ignore options that influence commit formatting (we need just the
 			    # commit indicator), and diff options.
 			    shift $argCount
+			elif argCount=$(count --understand-for compare --understands "$@"); then
+			    counter=(count "${@:1:argCount}")
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
 			else
 			    logArgs+=("$1"); shift
 			fi

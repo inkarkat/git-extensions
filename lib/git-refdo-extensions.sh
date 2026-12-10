@@ -71,9 +71,9 @@ HELPTEXT
 countsExtension()
 {
     local countCommand="${1:?}"; shift
-    local quotedCountArgs=; [ $# -eq 0 ] || printf -v quotedCountArgs ' %q' "$@"
+    local quotedCountArgs=; printf -v quotedCountArgs ' %q' --log-only "$@"
     refdoArgs+=(--no-header --no-git-color --command "${countCommand}${quotedCountArgs}")
-    accumulationCommand=(sumField 1)
+    accumulationCommand=(git-count --stdin "$@")
 }
 
 countsleaderboardExtension()
@@ -124,7 +124,7 @@ logsDistributionExtension()
     # (it will pick the log options and ignore the distribution ones), and to the
     # git-logdistribution that accumulates and graphs the data (it will pick the
     # distribution options and ignore the log options).
-    printf -v quotedLogDistributionArgs '%q ' --log-only "$@"; quotedLogDistributionArgs="${quotedLogDistributionArgs% }"
+    local quotedLogDistributionArgs; printf -v quotedLogDistributionArgs '%q ' --log-only "$@"; quotedLogDistributionArgs="${quotedLogDistributionArgs% }"
     refdoArgs+=(--no-header --no-git-color --command "$logDistributionCommand $quotedLogDistributionArgs")
     accumulationCommand=(git-logdistribution --stdin "$@")
 }
@@ -136,7 +136,7 @@ logOnlyAndStdinDualCommandExtension()
     # Supply any arguments both to the command that gets iterated over, and to the
     # command that accumulates and reports the data (it will ignore the log
     # options).
-    printf -v quotedArgs '%q ' --log-only "$@"; quotedArgs="${quotedArgs% }"
+    local quotedArgs; printf -v quotedArgs '%q ' --log-only "$@"; quotedArgs="${quotedArgs% }"
     refdoArgs+=(--no-header --no-git-color --command "$scopedAndFilteredDualCommand $quotedArgs")
     accumulationCommand=("$logOnlyAndStdinDualCommand" --stdin "$@")
 }

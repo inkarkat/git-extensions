@@ -32,6 +32,11 @@ Supports the following special commands and options:
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
+    [branch-range] commitage [COMMITAGE-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
+			    Calculate / test the age (time of commit) of the
+			    commits in $GIT_REFDO_WHAT
+			    that fall into the logged range.
+			    [branch-range] is td, year, etc.
     [branch-range] countsleaderboard* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    List $GIT_REFDO_WHAT
 			    ordered by the amount of commits in the logged range
@@ -233,6 +238,10 @@ parseCommand()
 		countCommand="git commitsperday${1#commitsperdayall}"; shift
 		logonlyStdinExtension git-commitsperday "$countCommand" "$@"
 		;;
+	    commitages)
+		shift
+		logonlyStdinExtension git-commitage git-commitage "$@"
+		;;
 	    commit@(keyword|taskid)tallies*)
 		tallyCommand="${1%tallies*}tally"; filterSuffix="${1#*tallies}"; shift
 		commitTalliesExtension '' "git-$tallyCommand" "$filterSuffix" "$@"
@@ -277,6 +286,11 @@ parseCommand()
 			commitsperdayall*)
 			    countCommand="git $1 commitsperday${2#commitsperdayall}"; shift
 			    logonlyStdinExtension git-commitsperday "$countCommand" "$@"
+			    set --
+			    ;;
+			commitages)
+			    countCommand="git $1 commitage"; shift; shift
+			    logonlyStdinExtension git-commitage "$countCommand" "$@"
 			    set --
 			    ;;
 			commit@(keyword|taskid)tallies*)

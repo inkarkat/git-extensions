@@ -8,8 +8,11 @@ wrappedDatediff()
     DATEDIFF_SINGLE_INPUT_ARGS='[-v|--with-revision] [--] FILE [...]' \
     DATEDIFF_INPUT_ARGS='' \
     DATEDIFF_ADDITIONAL_OPTIONS='    --with-revision|-v	Append a tab and the commit hash and subject to each
-line.
-
+			line.
+    --log-only		Only print the commit ages to be accumulated and
+			consumed by --stdin.
+    --stdin		Read the commit ages from stdin instead of computing
+			them.
 SEE ALSO:
 - git-repomostrecentcommit shows the most recent commit found in all branches
   and tags.
@@ -28,12 +31,17 @@ typeset -a datediffOutputArgs=()
 formatAddendum=
 typeset -a logArgs=()
 typeset -a revisions=()
+action=logAndTallyDates
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	wrappedDatediff "$@";;
 	--with-revision|-v)
 			shift; formatAddendum=$'\t%h\t%s';;
+
+	--log-only)	shift; action=logDates;;
+	--stdin)	shift; action=tallyDates;;
+
 	--)		logArgs+=("$1"); shift; break;;
 	--output|-o)	datediffOutputArgs+=("$1" "${2:?}"); shift; shift;;
 	-*)		if argCount=$(datediff --understands "$@"); then
@@ -60,5 +68,22 @@ done
     || typeset -a gitCommand=(show --no-patch)
 [ -n "$formatAddendum" ] && [ ${#datediffOutputArgs[@]} -eq 0 ] && datediffOutputArgs=(--output whole-units)
 
-commitAges="$(git "${gitCommand[@]}" --pretty="tformat:@%ct${formatAddendum}" "${revisions[@]}" "${logArgs[@]}" "$@")" || exit 4
-printf '%s\n' "$commitAges" | wrappedDatediff "${datediffArgs[@]}" "${datediffOutputArgs[@]}" --file=-
+logDates()
+{
+    git "${gitCommand[@]}" --pretty="tformat:@%ct${formatAddendum}" "${revisions[@]}" "${logArgs[@]}" "$@" \
+	|| exit 4
+}
+
+tallyDates()
+{
+    wrappedDatediff "${datediffArgs[@]}" "${datediffOutputArgs[@]}" --file=-
+}
+
+logAndTallyDates()
+{
+    commitAges=$(logDates "$@") || exit $?
+    printf '%s\n' "$commitAges" \
+	| tallyDates
+}
+
+$action "$@"

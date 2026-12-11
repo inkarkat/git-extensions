@@ -186,6 +186,7 @@ parseCommand()
 	${DEBUG:+debuglogf 'Parsing %s' "$1"}
 	case "$1" in
 	    --help|-h|-\?)  shift; printExtendedUsage "$0"; exit 0;;
+	    --)		    break;;
 	    -*)		    if argCount=$("$GIT_REFDOEXTENSIONS_WRAPPEE" --understands "$@"); then
 				refdoArgs+=("${@:1:argCount}")
 				shift $argCount

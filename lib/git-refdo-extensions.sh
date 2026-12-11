@@ -97,8 +97,8 @@ logonlyStdinExtension()
     # Supply any arguments both to the command that gets iterated over, and to the
     # command that accumulates and reports the data (it will ignore the log
     # options).
-    local quotedLogonlyArgs=; printf -v quotedLogonlyArgs ' %q' --log-only "$@"
-    refdoArgs+=(--no-header --no-git-color --command "${logonlyCommand}${quotedLogonlyArgs}")
+    local quotedLogonlyArgs=; [ $# -eq 0 ] || printf -v quotedLogonlyArgs ' %q' "$@"
+    refdoArgs+=(--no-header --no-git-color --command "${logonlyCommand} --log-only ${GIT_REFDO_REVISION_MARKER:-{\}}${quotedLogonlyArgs}")
     accumulationCommand=($stdinCommand --stdin "$@")
 }
 
@@ -107,7 +107,7 @@ countsleaderboardExtension()
     local countCommand="${1:?}"; shift
     local quotedCountArgs=; printf -v quotedCountArgs ' %q' --skip-empty "$@"
     export HEADER_ALWAYS_NEWLINE=t HEADER_COLON=$'\t' HEADER_NEWLINE='' HEADER_SEPARATOR='' # Tab-separated single line header format for postprocessing.
-    refdoArgs+=(--no-git-color --command "${countCommand}${quotedCountArgs}")
+    refdoArgs+=(--no-git-color --command "${countCommand} ${GIT_REFDO_REVISION_MARKER:-{\}}${quotedCountArgs}")
     accumulationCommand=(accumulateLeaderboard)
 }
 
@@ -139,7 +139,7 @@ commitTalliesExtension()
 	esac
     done
     quotedLogArgs=; [ ${#logArgs[@]} -eq 0 ] || printf -v quotedLogArgs ' %q' "${logArgs[@]}"
-    refdoArgs+=(--no-header --no-git-color --command "git-wrapper ${logCommand}${filterSuffix}${quotedLogArgs}")
+    refdoArgs+=(--no-header --no-git-color --command "git-wrapper ${logCommand}${filterSuffix} ${GIT_REFDO_REVISION_MARKER:-{\}}${quotedLogArgs}")
     accumulationCommand=("$tallyCommand" "${commitKeywordTallyArgs[@]}")
 }
 

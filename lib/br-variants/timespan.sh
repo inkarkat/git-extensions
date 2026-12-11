@@ -66,7 +66,8 @@ l@([cg]|og|ogv|ghi)ofchangesetfiles@(st|i|I|samefiles)|\
 @(files|version|tag)@(last|first)@(g|changed|touched)|\
 lc?(h|@(st|i|I|samefiles))?(mine|others|team)|\
 lc@(?(l)?(f)|?(f)@(mine|others|team))|\
-@(l?(o)g?([fv]|merges)|l?([ho])|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat|files?(st|i|I|samefiles))|log?(v)@(st|i|I|samefiles)|l?(o)gtitle?(f)g|activity|brlifetimes|devstat)?(mine|others|team)|\
+@(l?(o)g?([fv]|merges)|l?([ho])|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat)|log?(v)@(st|i|I|samefiles)|l?(o)gtitle?(f)g|activity|brlifetimes|devstat)?(mine|others|team)|\
+@(logfiles|turmoil)?(st|i|I|samefiles)?(mine|others|team)|\
 @(brlifetimes|logmsgstat)byeach|\
 log?(mod|added|deleted|renamed)?(files)|glog|log@(browse|size|trailers|prlinks)|\
 lg@(rel|tagged|st|i|I|samefiles)|\
@@ -88,7 +89,8 @@ commitage|datediff|churn?(st|i|I|samefiles)|\
 	# lgx is identical to lg because there's no one-more with timespans.
 	timespanCommand -2 lg TIMESPAN "$@";;
     (\
-l?(c?(f|h|st|i|I|samefiles)|h|g|og?(files?(st|i|I|samefiles)|st|i|I|samefiles))?(except)by|\
+l?(c?(f|h|st|i|I|samefiles)|h|g|og)?(except)by|\
+@(log?(v|files)|turmoil)?(st|i|I|samefiles)?(except)by|\
 @(@(log?(v)|show)@(last|first)|@(lc?(l)|l?(o)g?(v)|count))@(g|changed|touched)?(except)by|\
 lc@(?(l)?(f)|?(f))?(except)by|\
 @(l?(o)g?([fv]|merges)|l?(o)|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat)|log?(v)@(st|i|I|samefiles)|l?(o)gtitleg|brlifetimes|devstat)?(except)by|\

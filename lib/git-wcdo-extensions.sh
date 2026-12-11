@@ -46,9 +46,14 @@ Supports the following special commands and options:
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
-    [branch-range] commitage [COMMITAGE-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
+    [branch-range] commitages [COMMITAGE-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Calculate / test the age (time of commit) of the
 			    commits in $GIT_WCDOEXTENSIONS_WHAT
+			    that fall into the logged range.
+			    [branch-range] is td, year, etc.
+    [branch-range] (who(when|first|last)all|*(when|first|last)all)(|st|i|I|samefiles) [WHOWHEN-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
+			    Show the earliest and/or latest commit dates by name
+			    of the commits in $GIT_WCDOEXTENSIONS_WHAT
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
     [branch-range] countsleaderboard* [<log-options>] [<revision-range>] [[--] <pathspec>...]
@@ -213,7 +218,7 @@ logonlyStdinExtension()
     # options).
     local quotedLogonlyArgs=; printf -v quotedLogonlyArgs ' %q' --log-only "$@"
     wcdoArgs+=(--no-header --skip-files --no-git-color --command "${logonlyCommand}${quotedLogonlyArgs}")
-    accumulationCommand=("$stdinCommand" --stdin "$@")
+    accumulationCommand=($stdinCommand --stdin "$@")
 }
 
 countsleaderboardExtension()
@@ -623,6 +628,10 @@ parseCommand()
 		shift
 		logonlyStdinExtension git-commitage git-commitage "$@"
 		;;
+	    @(@(who|*)@(when|first|last)all?(st|i|I|samefiles)))
+		countCommand="git-wrapper ${1/all/}"; shift
+		logonlyStdinExtension "$countCommand" "$countCommand" "$@"
+		;;
 	    commit@(keyword|taskid)tallies*)
 		tallyCommand="${1%tallies*}tally"; filterSuffix="${1#*tallies}"; shift
 		commitTalliesExtension '' "git-$tallyCommand" "$filterSuffix" "$@"
@@ -698,6 +707,11 @@ parseCommand()
 			commitages)
 			    countCommand="git $1 commitage"; shift; shift
 			    logonlyStdinExtension git-commitage "$countCommand" "$@"
+			    set --
+			    ;;
+			@(@(who|*)@(when|first|last)all?(st|i|I|samefiles)))
+			    tallyCommand="${2/all/}"; countCommand="git $1 $tallyCommand"; shift; shift
+			    logonlyStdinExtension "$tallyCommand" "$countCommand" "$@"
 			    set --
 			    ;;
 			commit@(keyword|taskid)tallies*)

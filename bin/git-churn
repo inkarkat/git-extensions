@@ -3,13 +3,17 @@
 # Scriptified by Gary Bernhardt
 set -o pipefail
 
+readonly scriptDir="$([ "${BASH_SOURCE[0]}" ] && dirname -- "${BASH_SOURCE[0]}" || exit 3)"
+[ -d "$scriptDir" ] || { echo >&2 'ERROR: Cannot determine script directory!'; exit 3; }
+readonly projectDir="${scriptDir}/.."
+readonly libDir="${projectDir}/lib"
+source "${libDir}/logArgParser.sh" || exit 3
+
 printUsage()
 {
     local logArgs='[<log-options>] [<revision-range>] [[--] <pathspec>...]'
     cat <<HELPTEXT
-Show sorted number of changes per file; arguments as to git log
-(e.g. --since="1 month ago" SUBDIR; but nothing that affects the output
-formatting).
+Show sorted number of changes per file.
 HELPTEXT
     echo
     printf 'Usage: %q %s\n' "$(basename "$1")" "$logArgs [-?|-h|--help]"
@@ -32,6 +36,15 @@ do
 	--stdin)	shift; action=tallyFiles;;
 
 	--)		logArgs+=("$1"); shift; break;;
+	-*)		if argCount=$(countLogArgsInfluencingOutput "$1") \
+			    || argCount=$(countDiffArgs "$1")
+			then
+			    # Ignore options that influence commit formatting, and diff options.
+			    shift $argCount
+			else
+			    logArgs+=("$1"); shift
+			fi
+			;;
 	*)		logArgs+=("$1"); shift;;
     esac
 done

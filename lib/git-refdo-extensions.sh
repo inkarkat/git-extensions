@@ -248,8 +248,8 @@ parseCommand()
 		logonlyStdinExtension git-commitage git-commitage "$@"
 		;;
 	    @(@(who|*)@(when|first|last)all?(st|i|I|samefiles)))
-		countCommand="git-wrapper ${1/all/}"; shift
-		logonlyStdinExtension "$countCommand" "$countCommand" "$@"
+		whowhenCommand="git-wrapper ${1/all/}"; shift
+		logonlyStdinExtension "$whowhenCommand" "$whowhenCommand" "$@"
 		;;
 	    commit@(keyword|taskid)tallies*)
 		tallyCommand="${1%tallies*}tally"; filterSuffix="${1#*tallies}"; shift
@@ -303,8 +303,8 @@ parseCommand()
 			    set --
 			    ;;
 			@(@(who|*)@(when|first|last)all?(st|i|I|samefiles)))
-			    tallyCommand="${2/all/}"; countCommand="git $1 $tallyCommand"; shift; shift
-			    logonlyStdinExtension "$tallyCommand" "$countCommand" "$@"
+			    tallyCommand="${2/all/}"; logonlyCommand="git $1 $tallyCommand"; shift; shift
+			    logonlyStdinExtension "$tallyCommand" "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			commit@(keyword|taskid)tallies*)

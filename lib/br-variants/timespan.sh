@@ -66,7 +66,8 @@ l@([cg]|og|ogv|ghi)ofchangesetfiles@(st|i|I|samefiles)|\
 @(files|version|tag)@(last|first)@(g|changed|touched)|\
 lc?(h|@(st|i|I|samefiles))?(mine|others|team)|\
 lc@(?(l)?(f)|?(f)@(mine|others|team))|\
-@(l?(o)g?([fv]|merges)|l?([ho])|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat|files?(st|i|I|samefiles))|log?(v)@(st|i|I|samefiles)|l?(o)gtitle?(f)g|activity|brlifetimes|devstat)?(mine|others|team)|\
+@(l?(o)g?([fv]|merges)|l?([ho])|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat)|log?(v)@(st|i|I|samefiles)|l?(o)gtitle?(f)g|activity|brlifetimes|devstat)?(mine|others|team)|\
+logfiles?(st|i|I|samefiles)?(mine|others|team)|\
 @(brlifetimes|logmsgstat)byeach|\
 log?(mod|added|deleted|renamed)?(files)|glog|log@(browse|size|trailers|prlinks)|\
 lg@(rel|tagged|st|i|I|samefiles)|\

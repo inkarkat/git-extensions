@@ -155,7 +155,7 @@ byEachCommandExtension()
     # to obtain all users found in all working copies (not just the current
     # (potentially unrelated) one), and into $byEachCommand to iterate over all
     # working copies (for each user).
-    eval "export ${aggregateCommandConfigVarPrefix}_AGGREGATE_COMMAND=\"\${quotedRefdoCommand}\${scopedAndFilteredOvertimeCommand}\""
+    eval "export ${aggregateCommandConfigVarPrefix}_AGGREGATE_COMMAND=\"\${quotedRefdoCommand}\${scopedAndFilteredByEachCommand}\""
     GIT_SEGREGATEDUSERCOMMAND_AGGREGATE_COMMAND="${quotedRefdoCommand}" \
 	exec $byEachCommand "$@"
     # The exec aborts the original execution here, but that's fine as we'll be
@@ -175,7 +175,7 @@ overtimeCommandExtension()
     # byEachCommandExtension(), we don't need to obtain users across all working
     # copies here; the date ranges are the same everywhere.
     eval "export ${aggregateCommandConfigVarPrefix}_AGGREGATE_COMMAND=\"\${quotedRefdoCommand}\${scopedAndFilteredOvertimeCommand}\""
-	exec $overtimeCommand "$@"
+    exec $overtimeCommand "$@"
     # The exec aborts the original execution here, but that's fine as we'll be
     # invoked repeatedly for each user.
 }

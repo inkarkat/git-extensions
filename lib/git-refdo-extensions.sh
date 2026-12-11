@@ -11,85 +11,86 @@ printExtendedUsage()
     "$GIT_REFDOEXTENSIONS_WRAPPEE" --help 2>&1 | sed \
 	-e "${splitPattern},\$d" \
 	-e '/^Usage:$/N' -e '/\(^\|\n\)Usage: */{ s/\(^\|\n\)\(Usage: *\)\?\([^ ]\+ \)*'"${GIT_REFDOEXTENSIONS_WRAPPEE} /\\1\\2${wrapper}"' /; }'
+    local what="$GIT_REFDO_WHAT"
     cat <<HELPTEXT
 
 Supports the following special commands and options:
     [branch-range] counts* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Count and add up the amount of commits in
-			    $GIT_REFDO_WHAT that fall into
+			    $what that fall into
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] countmaxdaycommitsall* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Determine the maximum number of commits in a day in
-			    $GIT_REFDO_WHAT that fall into
+			    $what that fall into
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] commitsperdayall* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Determine the average number of commits in a day in
-			    $GIT_REFDO_WHAT that fall into
+			    $what that fall into
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] commitages [COMMITAGE-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Calculate / test the age (time of commit) of the
-			    commits in $GIT_REFDO_WHAT
+			    commits in $what
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
     [branch-range] (who(when|first|last)all|*(when|first|last)all)(|st|i|I|samefiles) [WHOWHEN-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Show the earliest and/or latest commit dates by name
-			    of the commits in $GIT_REFDO_WHAT
+			    of the commits in $what
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
     [branch-range] countsleaderboard* [<log-options>] [<revision-range>] [[--] <pathspec>...]
-			    List $GIT_REFDO_WHAT
+			    List $what
 			    ordered by the amount of commits in the logged range
 			    (omitting those without any commits).
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] commitkeywordtallies* [OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Report counts and percentages of commit message
-			    keywords or scopes in $GIT_REFDO_WHAT
+			    keywords or scopes in $what
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] committaskidtallies* [OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Report counts and percentages of external task IDs
 			    at the beginning of the commit summary in
-			    $GIT_REFDO_WHAT
+			    $what
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] logs-distribution* [LOGDISTRIBUTION-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Print the distribution of the number of commits in
-			    $GIT_REFDO_WHAT that fall into
+			    $what that fall into
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] turmoilall* [TURMOIL-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Sorted Git log starting with the entries having the
-			    most changes in $GIT_REFDO_WHAT
+			    most changes in $what
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] logs-msgstat* [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts) in
-			    $GIT_REFDO_WHAT [that happened in
+			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] logs-msgstatbyeach [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts) for
 			    each user in
-			    $GIT_REFDO_WHAT [that happened in
+			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
     [branch-range] logs-msgstat*over* [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts)
 			    staggered for date ranges in
-			    $GIT_REFDO_WHAT [that happened in
+			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
 HELPTEXT
     [ "$GIT_REFDOEXTENSIONS_ADDITIONAL_EXTENSIONS" ] && printf '%s\n' "$GIT_REFDOEXTENSIONS_ADDITIONAL_EXTENSIONS"

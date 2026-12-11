@@ -23,67 +23,68 @@ printExtendedUsage()
     "$GIT_WCDOEXTENSIONS_WRAPPEE" --help 2>&1 | sed \
 	-e "${splitPattern},\$d" \
 	-e '/^Usage:$/N' -e '/\(^\|\n\)Usage: */{ s/\(^\|\n\)\(Usage: *\)\?\([^ ]\+ \)*'"${GIT_WCDOEXTENSIONS_WRAPPEE} /\\1\\2${wrapper}"' [--untracked|--dirty|--stageable|--wips [(+|-)CHECK [(+|-)...]|--uprogress [(+|-)CHECK [(+|-)...]]|--same-branch [-b|--branch BRANCH]] /; }'
+    local what="$GIT_WCDOEXTENSIONS_WHAT"
     cat <<HELPTEXT
 
 Supports the following special commands and options:
-    repo-missing	    Show $GIT_WCDOEXTENSIONS_WHAT that are
+    repo-missing	    Show $what that are
 			    not yet under Git source control.
     [branch-range] counts* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Count and add up the amount of commits in
-			    $GIT_WCDOEXTENSIONS_WHAT that fall into
+			    $what that fall into
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] countmaxdaycommitsall* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Determine the maximum number of commits in a day in
-			    $GIT_WCDOEXTENSIONS_WHAT that fall into
+			    $what that fall into
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] commitsperdayall* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Determine the average number of commits in a day in
-			    $GIT_WCDOEXTENSIONS_WHAT that fall into
+			    $what that fall into
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] commitages [COMMITAGE-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Calculate / test the age (time of commit) of the
-			    commits in $GIT_WCDOEXTENSIONS_WHAT
+			    commits in $what
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
     [branch-range] (who(when|first|last)all|*(when|first|last)all)(|st|i|I|samefiles) [WHOWHEN-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Show the earliest and/or latest commit dates by name
-			    of the commits in $GIT_WCDOEXTENSIONS_WHAT
+			    of the commits in $what
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
     [branch-range] countsleaderboard* [<log-options>] [<revision-range>] [[--] <pathspec>...]
-			    List $GIT_WCDOEXTENSIONS_WHAT
+			    List $what
 			    ordered by the amount of commits in the logged range
 			    (omitting those without any commits).
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] commitkeywordtallies* [OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Report counts and percentages of commit message
-			    keywords or scopes in $GIT_WCDOEXTENSIONS_WHAT
+			    keywords or scopes in $what
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] committaskidtallies* [OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Report counts and percentages of external task IDs
 			    at the beginning of the commit summary in
-			    $GIT_WCDOEXTENSIONS_WHAT
+			    $what
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] logs-distribution* [LOGDISTRIBUTION-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Print the distribution of the number of commits in
-			    $GIT_WCDOEXTENSIONS_WHAT that fall into
+			    $what that fall into
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] turmoilall* [TURMOIL-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Sorted Git log starting with the entries having the
-			    most changes in $GIT_WCDOEXTENSIONS_WHAT
+			    most changes in $what
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
@@ -91,57 +92,57 @@ Supports the following special commands and options:
 			    One-line lifetime, number of commits, commit range,
 			    author, date, tags and commit summary of merged
 			    branches in
-			    $GIT_WCDOEXTENSIONS_WHAT [that happened in
+			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] br-lifetimesbyeach [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line lifetime, number of commits, commit range,
 			    author, date, tags and commit summary of merged
 			    branches for each user in
-			    $GIT_WCDOEXTENSIONS_WHAT [that happened in
+			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
     [branch-range] br-lifetimes*over* [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line lifetime, number of commits, commit range,
 			    author, date, tags and commit summary of merged
 			    branches staggered for date ranges in
-			    $GIT_WCDOEXTENSIONS_WHAT [that happened in
+			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
     [branch-range] logs-msgstat* [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts) in
-			    $GIT_WCDOEXTENSIONS_WHAT [that happened in
+			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] logs-msgstatbyeach [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts) for
 			    each user in
-			    $GIT_WCDOEXTENSIONS_WHAT [that happened in
+			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
     [branch-range] logs-msgstat*over* [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts)
 			    staggered for date ranges in
-			    $GIT_WCDOEXTENSIONS_WHAT [that happened in
+			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
     prs-reviewduration* [PRREVIEWDURATION-OPTIONS ...]
 			    Print durations from the opening / request of a pull
 			    request review to the actual review / comments on
-			    the PR in ${GIT_WCDOEXTENSIONS_WHAT}.
+			    the PR in ${what}.
 			    * stands for any filter (mine, team, ...)
     prs-reviewdurationbyeach [PRREVIEWDURATION-OPTIONS ...]
 			    Print durations from the opening / request of a pull
 			    request review to the actual review / comments on
 			    the PR for each reviewer separately in
-			    ${GIT_WCDOEXTENSIONS_WHAT}.
+			    ${what}.
     prs-reviewduration*over* [PRREVIEWDURATION-OPTIONS ...]
 			    Print durations from the opening / request of a pull
 			    request review to the actual review / comments on
 			    the PR staggered for date ranges in
-			    ${GIT_WCDOEXTENSIONS_WHAT}.
+			    ${what}.
     untracked-sh [COMMAND ...]
 			    Open an interactive shell / execute COMMAND in
-			    $GIT_WCDOEXTENSIONS_WHAT that have
+			    $what that have
 			    new files not yet added to version control (and not
 			    covered by the ignore patterns).
 			    You can abort the iteration by exiting the shell
@@ -149,14 +150,14 @@ Supports the following special commands and options:
     --untracked		    Also available as a standalone predicate (to combine
 			    with other COMMAND(s)).
     dirty-sh [COMMAND ...]  Open an interactive shell / execute COMMAND in
-			    $GIT_WCDOEXTENSIONS_WHAT that have
+			    $what that have
 			    uncommitted changes. You can abort the iteration by
 			    exiting the shell with exit status 126.
     --dirty		    Also available as a standalone predicate (to combine
 			    with other COMMAND(s)).
     stageable-sh [COMMAND ...]
 			    Open an interactive shell / execute COMMAND in
-			    $GIT_WCDOEXTENSIONS_WHAT that have
+			    $what that have
 			    new files not yet added to version control (and not
 			    covered by the ignore patterns) and/or files with an
 			    unstaged modification.
@@ -166,11 +167,11 @@ Supports the following special commands and options:
     --stageable		    Also available as a standalone predicate (to combine
 			    with other COMMAND(s)).
     wips [WIPS-ARGS ...]
-			    Test whether $GIT_WCDOEXTENSIONS_WHAT
+			    Test whether $what
 			    have work in progress.
     wips-sh [(+|-)CHECK [(+|-)...]] [COMMAND ...]
 			    Open an interactive shell / execute COMMAND in
-			    $GIT_WCDOEXTENSIONS_WHAT that have
+			    $what that have
 			    work in progress. You can abort the iteration by
 			    exiting the shell with exit status 126.
     --wips [(+|-)CHECK [(+|-)...]]
@@ -186,29 +187,29 @@ Supports the following special commands and options:
     uprogress [WIPS-ARGS ...]
 			    Test whether changes in upstream have been fetched
 			    that could be incorporated into
-			    $GIT_WCDOEXTENSIONS_WHAT.
+			    $what.
 			    Ignores local customizations and private files that
 			    may happen when just following an upstream repo.
     uprogress-sh [(+|-)CHECK [(+|-)...]] [COMMAND ...]
 			    Open an interactive shell / execute COMMAND in
-			    $GIT_WCDOEXTENSIONS_WHAT that have
+			    $what that have
 			    changes in upstream that could be incorporated.
 			    You can abort the iteration by exiting the shell
 			    with exit status 126.
     --uprogress [(+|-)CHECK [(+|-)...]]
 			    Also available as a standalone predicate (to combine
 			    with other COMMAND(s)).
-    --same-branch	    Only consider $GIT_WCDOEXTENSIONS_WHAT
+    --same-branch	    Only consider $what
 			    that are on the same branch as the current working
 			    copy / also have the passed -b|-branch BRANCH.
     --branch|-b BRANCH	    Use a different branch than the current working
 			    copy's for --same-branch, and consider
-			    $GIT_WCDOEXTENSIONS_WHAT that have
+			    $what that have
 			    (not necessarily are on) that BRANCH.
-    --with-remote	    Only consider $GIT_WCDOEXTENSIONS_WHAT
+    --with-remote	    Only consider $what
 			    that have a remote configured.
     --without-remote	    Only consider purely local
-			    $GIT_WCDOEXTENSIONS_WHAT
+			    $what
 			    that do not have a remote configured.
 HELPTEXT
     [ "$GIT_WCDOEXTENSIONS_ADDITIONAL_EXTENSIONS" ] && printf '%s\n' "$GIT_WCDOEXTENSIONS_ADDITIONAL_EXTENSIONS"

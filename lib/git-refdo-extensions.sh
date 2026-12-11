@@ -67,6 +67,12 @@ Supports the following special commands and options:
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
+    [branch-range] turmoilall* [TURMOIL-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
+			    Sorted Git log starting with the entries having the
+			    most changes in $GIT_REFDO_WHAT
+			    that fall into the logged range.
+			    [branch-range] is td, year, etc.
+			    * stands for any filter (mine, team, ...)
     [branch-range] logs-msgstat* [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts) in
@@ -259,6 +265,10 @@ parseCommand()
 		logDistributionCommand="git logdistribution${1#logs-distribution}"; shift
 		logonlyStdinExtension git-logdistribution "$logDistributionCommand" "$@"
 		;;
+	    turmoilall*)
+		logonlyCommand="git turmoil${1#turmoilall}"; shift
+		logonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
+		;;
 	    logs-msgstatbyeach)
 		shift
 		byEachCommandExtension GIT_LOGMSGSTATBYEACH git-logmsgstatbyeach logs-msgstat "$@"
@@ -315,6 +325,11 @@ parseCommand()
 			logs-distribution*)
 			    logDistributionCommand="git $1 logdistribution${2#logs-distribution}"; shift; shift
 			    logonlyStdinExtension git-logdistribution "$logDistributionCommand" "$@"
+			    set --
+			    ;;
+			turmoilall*)
+			    logonlyCommand="git $1 turmoil${2#turmoilall}"; shift; shift
+			    logonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			logs-msgstatbyeach)

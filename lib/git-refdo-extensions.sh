@@ -62,6 +62,12 @@ Supports the following special commands and options:
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
+    [branch-range] churnall* [<log-options>] [<revision-range>] [[--] <pathspec>...]
+			    Show sorted number of changes per file in
+			    $what
+			    that fall into the logged range.
+			    [branch-range] is td, year, etc.
+			    * stands for any filter (mine, team, ...)
     [branch-range] logs-distribution* [LOGDISTRIBUTION-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Print the distribution of the number of commits in
 			    $what that fall into
@@ -262,6 +268,10 @@ parseCommand()
 		tallyCommand="${1%tallies*}tally"; filterSuffix="${1#*tallies}"; shift
 		commitTalliesExtension '' "git-$tallyCommand" "$filterSuffix" "$@"
 		;;
+	    churnall*)
+		logonlyCommand="git churn${1#churnall}"; shift
+		logonlyStdinExtension git-churn "$logonlyCommand" "$@"
+		;;
 	    logs-distribution*)
 		logDistributionCommand="git logdistribution${1#logs-distribution}"; shift
 		logonlyStdinExtension git-logdistribution "$logDistributionCommand" "$@"
@@ -321,6 +331,11 @@ parseCommand()
 			commit@(keyword|taskid)tallies*)
 			    aggregateCommand="$1"; tallyCommand="${2%tallies*}tally"; filterSuffix="${2#*tallies}"; shift; shift
 			    commitTalliesExtension "$aggregateCommand" "git-$tallyCommand" "$filterSuffix" "$@"
+			    set --
+			    ;;
+			churnall*)
+			    logonlyCommand="git $1 churn${2#churnall}"; shift; shift
+			    logonlyStdinExtension git-churn "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			logs-distribution*)

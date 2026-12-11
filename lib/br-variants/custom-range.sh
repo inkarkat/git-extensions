@@ -129,7 +129,7 @@ l?(o)gfg|\
 l?(h|o|ogv)f|lcl?(f)|\
 l?(o)g?([fv]|merges)@(mine|others|team)|\
 @(l?([ho])|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat)|l?(o)gtitle?(f)g|activity|brlifetimes|devstat)?(mine|others|team)|\
-logfiles?(st|i|I|samefiles)?(mine|others|team)|\
+@(logfiles|turmoil)?(st|i|I|samefiles)?(mine|others|team)|\
 @(brlifetimes|logmsgstat)byeach|\
 log?(mod|added|deleted|renamed)?(files)|glog|log@(browse|size|trailers|prlinks)|\
 l[ou]url?([fv])|\
@@ -192,7 +192,7 @@ detach@(g|changed|touched)\
 
 	(\
 l?(h|g|og)?(except)by|\
-log?(v|files)?(st|i|I|samefiles)?(except)by|\
+@(log?(v|files)|turmoil)?(st|i|I|samefiles)?(except)by|\
 lc?([fh]|@(st|i|I|samefiles))?(except)by|\
 lc?(l)@(g|changed|touched)?(except)by|\
 @(@(log?(v)|show)@(last|first)|@(l?(o)g?(v)|count))@(g|changed|touched)?(except)by|\

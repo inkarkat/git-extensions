@@ -116,7 +116,8 @@ case "$gitCommand" in
 
 	(\
 l?(h|g|og)?(except)by|\
-lc?(f)?(except)by|\
+@(log?(v|files)|turmoil)?(st|i|I|samefiles)?(except)by|\
+lc?([fh]|@(st|i|I|samefiles))?(except)by|\
 lc?(l)@(g|changed|touched)?(except)by|\
 @(@(log?(v)|show)@(last|first)|@(l?(o)g?(v)|count))@(g|changed|touched)?(except)by|\
 l?(o)g?([fv]|merges)?(except)by|\

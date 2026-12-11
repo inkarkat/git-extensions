@@ -124,7 +124,7 @@ l?(o)g?([fv]|merges)?(except)by|\
 who@(when|first|last)by?(st|i|I|samefiles)|\
 activity?(except)by\
 )
-	[ "$gitCommand" = lgby ] && gitCommand='onelinelog'
+	[[ "$gitCommand" = lg?(except)by ]] && gitCommand="onelinelog${gitCommand#lg}"
 	othersCommand "$@"
 	;;
 

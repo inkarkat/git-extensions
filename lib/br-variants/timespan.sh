@@ -79,7 +79,7 @@ co[pr]s?(s)|\
 revert@(g|changed|touched|commit@(g|changed|touched))|\
 @(correct|fix@(up|amend|wording)|commit@(identical|like|relate|continue)|amendrelate)@(g|changed|touched|st|i|I)|\
 detach@(g|changed|touched)|\
-commitage|datediff|\
+commitage|datediff|churn?(st|i|I|samefiles)|\
 @(who@(@(created|lasttouched|did|contributed|what)?(overtime|overweeks|overmonths|overyears)|owns|when|first|last)|@(mine|others|team)@(when|first|last))?(st|i|I|samefiles)|who@(g|changed|touched)|whodidf\
 )
 	timespanCommand -2 "$gitCommand" TIMESPAN "$@";;

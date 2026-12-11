@@ -151,10 +151,9 @@ byEachCommandExtension()
     local refdoCommand="$(basename -- "$0")"; refdoCommand="${refdoCommand#git-}"
     local quotedRefdoCommand; printf -v quotedRefdoCommand '%q ' "$refdoCommand" --no-header --no-git-color "${refdoArgs[@]}" "${args[@]}"
 
-    # The current refdo-command needs to be injected into git-segregated-user-command
-    # to obtain all users found in all working copies (not just the current
-    # (potentially unrelated) one), and into $byEachCommand to iterate over all
-    # working copies (for each user).
+    # The current refdo-command needs to be injected into
+    # git-segregated-user-command to obtain all users found in all revisions, and
+    # into $byEachCommand to iterate over all revisions (for each user).
     eval "export ${aggregateCommandConfigVarPrefix}_AGGREGATE_COMMAND=\"\${quotedRefdoCommand}\${scopedAndFilteredByEachCommand}\""
     GIT_SEGREGATEDUSERCOMMAND_AGGREGATE_COMMAND="${quotedRefdoCommand}" \
 	exec $byEachCommand "$@"
@@ -170,10 +169,10 @@ overtimeCommandExtension()
     local refdoCommand="$(basename -- "$0")"; refdoCommand="${refdoCommand#git-}"
     local quotedRefdoCommand; printf -v quotedRefdoCommand '%q ' "$refdoCommand" --no-header --no-git-color "${refdoArgs[@]}" "${args[@]}"
 
-    # The current refdo-command needs to be injected into $overtimeCommand to iterate
-    # over all working copies (for each date range). Unlike
-    # byEachCommandExtension(), we don't need to obtain users across all working
-    # copies here; the date ranges are the same everywhere.
+    # The current refdo-command needs to be injected into $overtimeCommand to
+    # iterate over all revisions (for each date range). Unlike
+    # byEachCommandExtension(), we don't need to obtain users across all revisions
+    # here; the date ranges are the same everywhere.
     eval "export ${aggregateCommandConfigVarPrefix}_AGGREGATE_COMMAND=\"\${quotedRefdoCommand}\${scopedAndFilteredOvertimeCommand}\""
     exec $overtimeCommand "$@"
     # The exec aborts the original execution here, but that's fine as we'll be

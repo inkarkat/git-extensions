@@ -7,8 +7,12 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--reverse] [--keep-turmoil|--no-shortstat] [<log-options>] [<revision-range>] [[--] <pathspec>...] [-?|-h|--help]'
-    printf 'Usage: git log --[short]stat --color=always [<log-options>] [<revision-range>] [[--] <pathspec>...] | %q %s\n' "$(basename "$1")" '--stdin [--reverse] [--keep-turmoil|--no-shortstat|--join-shortstat SEP]'
+    local logArgs='[<log-options>] [<revision-range>] [[--] <pathspec>...]'
+    local outputArgs='[--reverse] [--keep-turmoil|--no-shortstat|--join-shortstat SEP]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$outputArgs $logArgs [-?|-h|--help]"
+    echo
+    printf 'Usage: %q %s | %q %s\n' "$(basename "$1")" "$logArgs" "$(basename "$1")" "--stdin $outputArgs"
+    printf 'Usage: git log %s | %q %s\n' "--[short]stat --color=always $logArgs" "$(basename "$1")" "--stdin $outputArgs"
 }
 printUsage()
 {
@@ -30,7 +34,6 @@ HELPDESCRIPTION
     printShortUsage "$1"
     echo
     cat <<HELPTEXT
-    --stdin		Read the log from stdin instead of invoking git-log.
     --reverse		Sort in ascending order, starting with the smallest
 			changes.
     --keep-turmoil	Keep the turmoil numbers prepended in the shortstat
@@ -41,6 +44,8 @@ HELPDESCRIPTION
     --join-shortstat SEP
 			Join the preceding log lines with the shortstat line
 			with SEP instead of a newline.
+    --log-only		Only shortstat to be consumed by --stdin.
+    --stdin		Read the log from stdin instead of invoking git-log.
 HELPTEXT
 }
 
@@ -57,6 +62,7 @@ fi
 typeset -a sourceCommand=(git-log)
 sourceStatArg=--shortstat
 typeset -a awkSourceFieldSeparatorArgs=(--field-separator '^ |, ')
+action=logAndConsumeLogStat
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -65,10 +71,10 @@ do
 	--no-color|--color=*)
 			colorArg=("$1"); shift;;
 	--color)	[ "$2" = auto ] || colorArg=("$1" "$2"); shift; shift;;
-	--stdin)	shift; sourceCommand=();;
+
 	--stat*|--shortstat)
 			sourceStatArg="$1"; shift;;
-	--edstat)	shift; [ ${#sourceCommand[@]} -eq 0 ] || sourceCommand=(git-logwithdedstat --shortstat); awkSourceFieldSeparatorArgs=();;
+	--edstat)	shift; sourceCommand=(git-logwithdedstat --shortstat); awkSourceFieldSeparatorArgs=();;
 	--reverse)	shift; sortOrderArg=();;
 	--keep-turmoil)	shift; processTurmoilArgs=(-e 's#^\([[:digit:]]\+\) #Turmoil \1, #');;
 	--no-shortstat)	shift; reassembleTurmoilArgs=(-e 's#^\([^\n]*\)\n\{1,2\}\(.*\)$#\2#');;   # Note: The shortstat is separated from the rest of the log output by an empty line.
@@ -81,15 +87,20 @@ do
 			reassembleTurmoilArgs=(-e 's#^\([^\n]*\)\n\{1,2\}\(.*\)$#\2'"${literalSep//#/\\#}"'\1#')
 			shift
 			;;
+
+	--log-only)	shift; action=logStat; colorArg=(--color=always);;
+	--stdin)	shift; action=consumeLogStat;;
+
 	--)		logArgs+=("$1"); shift; break;;
 	*)		logArgs+=("$1"); shift;;
     esac
 done
 set -- "${logArgs[@]}" "$@"
-if [ ${#sourceCommand[@]} -eq 0 ] && [ $# -gt 0 ]; then
-    printUsage "$0" >&2
-    exit 2
-fi
+
+logStat()
+{
+    "${sourceCommand[@]}" $sourceStatArg "${colorArg[@]}" "$@"
+}
 
 evaluateChanges()
 {
@@ -135,7 +146,16 @@ sortByChanges()
 	sed "${processTurmoilArgs[@]}" -e 's#\d000#\n#g' "${reassembleTurmoilArgs[@]}"
 }
 
-typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
-eval "\"\${sourceCommand[@]}\" ${sourceCommand:+$sourceStatArg \"\${colorArg[@]\}\"} \"\$@\"" \
-    "${sourceCommand:+| }sortByChanges" \
-    "${pager:+|}" '"${pager[@]}"'
+consumeLogStat()
+{
+    eval 'sortByChanges' \
+	"${pager:+|}" '"${pager[@]}"'
+}
+
+logAndConsumeLogStat()
+{
+    logStat "$@" \
+	| consumeLogStat
+}
+
+$action "$@"

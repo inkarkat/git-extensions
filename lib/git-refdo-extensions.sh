@@ -32,7 +32,7 @@ Supports the following special commands and options:
 			    the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
-    [branch-range] commitage [COMMITAGE-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
+    [branch-range] commitages [COMMITAGE-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Calculate / test the age (time of commit) of the
 			    commits in $GIT_REFDO_WHAT
 			    that fall into the logged range.

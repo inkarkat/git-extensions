@@ -207,13 +207,22 @@ typeset -a accumulationCommand=()
 
 parseCommand()
 {
+    local isWrapper=
     while [ $# -ne 0 ]
     do
 	${DEBUG:+debuglogf 'Parsing %s' "$1"}
 	case "$1" in
 	    --help|-h|-\?)  shift; printExtendedUsage "$0"; exit 0;;
 	    --)		    break;;
-	    -*)		    if argCount=$("$GIT_REFDOEXTENSIONS_WRAPPEE" --understands "$@"); then
+
+	    # Workaround: --wrapper-exec changes the parsing of the following arguments, but
+	    # because the understands protocol launches a new instance for each argument,
+	    # the state gets lost. Duplicate the state machine here, and pass in the current
+	    # state.
+	    --wrapper-exec) isWrapper=t;;&
+	    --command|-c)   isWrapper=;;&
+	    --exec)	    isWrapper=;;&
+	    -*)		    if argCount=$(GIT_REFDO_IS_WRAPPER=$isWrapper "$GIT_REFDOEXTENSIONS_WRAPPEE" --understands "$@"); then
 				refdoArgs+=("${@:1:argCount}")
 				shift $argCount
 			    elif [ $? -eq 2 ]; then

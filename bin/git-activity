@@ -63,7 +63,6 @@ typeset -a gitCustomRangeArgs=()
 typeset -a gitLogArgs=()
 startDate=
 endDate=
-typeset -a processor=(sort --numeric-sort)
 action=logAndTallyRanges
 while [ $# -ne 0 ]
 do
@@ -85,7 +84,7 @@ do
 	--until=*)	startDate="${1#--until=}"; shift;;
 
 	--log-only)	shift; action=logRanges;;
-	--stdin)	shift; action=tallyRanges; processor=(sumField --field-separator $'\t' --group-by 1 --sort-by +group --ignore-missing-fields 2 3);;
+	--stdin)	shift; action=tallyRanges;;
 
 	--)		gitLogArgs+=("$@"); shift; break;;
 	*)		gitLogArgs+=("$1"); shift;;
@@ -106,6 +105,14 @@ isLater()
     datediff -lt 0 "$@"
 }
 
+logCommitIds()
+{
+    local key="${1:?}"; shift
+    local scope="${1:?}"; shift
+    git-wrapper ${GIT_COUNT_LOG_COMMAND:-log} --pretty=tformat:"$key"$'\t'"$scope"$'\t%H' --no-patch "$@"
+}
+readonly USER_SCOPE='0USER'
+readonly TOTAL_SCOPE='1TOTAL'
 previousTimestamp=''
 let rangeCnt=0
 logRange()
@@ -137,13 +144,9 @@ logRange()
     let rangeCnt+=1
     local index=''; [[ "$timeRange" =~ ^[[:digit:]]+ ]] || printf -v index '%.3d' "$rangeCnt"
 
-    local totalCommitNum; totalCommitNum=$(git-count ${timestamp:+--since="$timestamp"} "$@" "${gitLogArgs[@]}") || return $?
-    if [ ${#userArgs[@]} -eq 0 -o $totalCommitNum -eq 0 ]; then
-	printf '%s%s\t%d\n' "$index" "$timeRange" $totalCommitNum
-    else
-	local userCommitNum; userCommitNum=$(git-count ${timestamp:+--since="$timestamp"} "${userArgs[@]}" "$@" "${gitLogArgs[@]}") || return $?
-	printf '%s%s\t%d\t%d\n' "$index" "$timeRange" $totalCommitNum $userCommitNum
-    fi
+    logCommitIds "${index}${timeRange}" "$TOTAL_SCOPE" ${timestamp:+--since="$timestamp"} "$@" "${gitLogArgs[@]}" || return $?
+    [ ${#userArgs[@]} -eq 0 ] \
+	|| logCommitIds "${index}${timeRange}" "$USER_SCOPE" ${timestamp:+--since="$timestamp"} "${userArgs[@]}" "$@" "${gitLogArgs[@]}" || return $?
 }
 
 logRanges()
@@ -165,9 +168,19 @@ logRanges()
 
 processAggregates()
 {
-    while IFS=$'\t' read -r timeRange totalCommitNum userCommitNum
+    local userCommitNum=0
+    while IFS=$'\t' read -r timeRange scope commitNum
     do
 	timeRange="${timeRange##+([0-9])}"   # Strip the range count prefix; it was needed for sorting the grouped log output.
+
+	if [ "$scope" = "$USER_SCOPE" ]; then
+	    # Due to (alphabetical) sorting, the user tally is always printed before the
+	    # total tally. Just record it and do the processing when the total is read next.
+	    userCommitNum=$commitNum
+	    continue
+	else
+	    local totalCommitNum=$commitNum
+	fi
 
 	local totalCommits=$totalCommitNum
 	local totalCommitsPlural=s
@@ -176,7 +189,7 @@ processAggregates()
 	    1)	totalCommitsPlural=;;
 	esac
 
-	if [ ${userCommitNum:-0} -eq 0 ]; then
+	if [ $userCommitNum -eq 0 ]; then
 	    if [ ${#userArgs[@]} -gt 0 ]; then
 		if [ "$timeRange" = 'overall' ]; then
 		    return 4
@@ -194,7 +207,12 @@ processAggregates()
 		printf '%s\t%s/%s commit%s\t%d%%\n' "$timeRange" "$userCommitNum" "$totalCommits" "$totalCommitsPlural" "$userCommitProportion"
 	    fi
 	fi
-    done < <("${processor[@]}")
+
+	userCommitNum=0	# Clear to avoid reusing a stale value in case the user tally is not printed for the next range.
+    done < <(
+	sort --unique \
+	    | aggregateField --field-separator $'\t' --count --group-by 1 --group-by 2 --sort-by +group 3
+    )
 }
 tallyRanges()
 {

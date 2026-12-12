@@ -112,21 +112,21 @@ HELPTEXT
 logonlyStdinExtension()
 {
     local stdinCommand="${1:?}"; shift
-    local logonlyCommand="${1:?}"; shift
+    local logonlyGitCommand="${1:?}"; shift
     # Supply any arguments both to the command that gets iterated over, and to the
     # command that accumulates and reports the data (it will ignore the log
     # options).
-    local quotedLogonlyArgs=; [ $# -eq 0 ] || printf -v quotedLogonlyArgs ' %q' "$@"
-    refdoArgs+=(--no-header --no-git-color --command "${logonlyCommand} --log-only ${GIT_REFDO_REVISION_MARKER:-{\}}${quotedLogonlyArgs}")
+    refdoArgs+=(--no-header --no-git-color)
+    args=($logonlyGitCommand --log-only "${GIT_REFDO_REVISION_MARKER:-{\}}" "$@")
     accumulationCommand=($stdinCommand --stdin "$@")
 }
 
 countsleaderboardExtension()
 {
     local countCommand="${1:?}"; shift
-    local quotedCountArgs=; printf -v quotedCountArgs ' %q' --skip-empty "$@"
     export HEADER_ALWAYS_NEWLINE=t HEADER_COLON=$'\t' HEADER_NEWLINE='' HEADER_SEPARATOR='' # Tab-separated single line header format for postprocessing.
-    refdoArgs+=(--no-git-color --command "${countCommand} ${GIT_REFDO_REVISION_MARKER:-{\}}${quotedCountArgs}")
+    refdoArgs+=(--no-git-color)
+    args+=($countCommand --skip-empty "${GIT_REFDO_REVISION_MARKER:-{\}}" "$@")
     accumulationCommand=(accumulateLeaderboard)
 }
 
@@ -160,8 +160,8 @@ commitTalliesExtension()
 	    *)		logArgs+=("$1"); shift;;
 	esac
     done
-    quotedLogArgs=; [ ${#logArgs[@]} -eq 0 ] || printf -v quotedLogArgs ' %q' "${logArgs[@]}"
-    refdoArgs+=(--no-header --no-git-color --command "git-wrapper ${logCommand}${filterSuffix} ${GIT_REFDO_REVISION_MARKER:-{\}}${quotedLogArgs}")
+    refdoArgs+=(--no-header --no-git-color)
+    args=(${logCommand}${filterSuffix} "${GIT_REFDO_REVISION_MARKER:-{\}}" "${logArgs[@]}")
     accumulationCommand=("$tallyCommand" "${commitKeywordTallyArgs[@]}")
 }
 
@@ -257,49 +257,49 @@ parseCommand()
 
 		# Translate e.g. countsleaderboardmine to "git countmine".
 		# This way, all filters supplied by my various variants can be used.
-		countCommand="git-wrapper count${1#countsleaderboard}"; shift
+		countCommand="count${1#countsleaderboard}"; shift
 		countsleaderboardExtension "$countCommand" "$@"
 		;;
 	# Synthesized new command variants of existing commands that support appended
 	# filters (like *mine).
 	    counts*)
-		countCommand="git-wrapper count${1#counts}"; shift
+		countCommand="count${1#counts}"; shift
 		logonlyStdinExtension git-count "$countCommand" "$@"
 		;;
 	    countmaxdaycommitsall*)
-		countCommand="git-wrapper countmaxdaycommits${1#countmaxdaycommitsall}"; shift
+		countCommand="countmaxdaycommits${1#countmaxdaycommitsall}"; shift
 		logonlyStdinExtension git-countmaxdaycommits "$countCommand" "$@"
 		;;
 	    commitsperdayall*)
-		countCommand="git-wrapper commitsperday${1#commitsperdayall}"; shift
+		countCommand="commitsperday${1#commitsperdayall}"; shift
 		logonlyStdinExtension git-commitsperday "$countCommand" "$@"
 		;;
 	    commitages)
 		shift
-		logonlyStdinExtension git-commitage git-commitage "$@"
+		logonlyStdinExtension git-commitage commitage "$@"
 		;;
 	    @(@(who|*)@(when|first|last)all?(st|i|I|samefiles)))
-		whowhenCommand="git-wrapper ${1/all/}"; shift
-		logonlyStdinExtension "$whowhenCommand" "$whowhenCommand" "$@"
+		whowhenCommand="${1/all/}"; shift
+		logonlyStdinExtension "git-wrapper $whowhenCommand" "$whowhenCommand" "$@"
 		;;
 	    commit@(keyword|taskid)tallies*)
 		tallyCommand="${1%tallies*}tally"; filterSuffix="${1#*tallies}"; shift
 		commitTalliesExtension '' "git-$tallyCommand" "$filterSuffix" "$@"
 		;;
 	    churnall*)
-		logonlyCommand="git-wrapper churn${1#churnall}"; shift
+		logonlyCommand="churn${1#churnall}"; shift
 		logonlyStdinExtension git-churn "$logonlyCommand" "$@"
 		;;
 	    activityall*)
-		activityCommand="git-wrapper ${1/all/}"; shift
-		logonlyStdinExtension "$activityCommand" "$activityCommand" "$@"
+		activityCommand="${1/all/}"; shift
+		logonlyStdinExtension "git-wrapper $activityCommand" "$activityCommand" "$@"
 		;;
 	    logs-distribution*)
-		logDistributionCommand="git-wrapper logdistribution${1#logs-distribution}"; shift
+		logDistributionCommand="logdistribution${1#logs-distribution}"; shift
 		logonlyStdinExtension git-logdistribution "$logDistributionCommand" "$@"
 		;;
 	    turmoilall*)
-		logonlyCommand="git-wrapper turmoil${1#turmoilall}"; shift
+		logonlyCommand="turmoil${1#turmoilall}"; shift
 		logonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
 		;;
 	    logs-msgstatbyeach)
@@ -311,7 +311,7 @@ parseCommand()
 		overtimeCommandExtension GIT_LOGMSGSTATOVERTIME "$logMsgStatCommand" logs-msgstat "$@"
 		;;
 	    logs-msgstat*)
-		logsMsgStatCommand="git-wrapper logmsgstat${1#logs-msgstat}"; shift
+		logsMsgStatCommand="logmsgstat${1#logs-msgstat}"; shift
 		logonlyStdinExtension git-logmsgstat "$logsMsgStatCommand" "$@"
 		;;
 	    *)
@@ -319,35 +319,35 @@ parseCommand()
 		    case "$2" in
 			countsleaderboard*)
 			    # Synthesized new command.
-			    countCommand="git-wrapper $1 count${2#countsleaderboard}"; shift; shift
+			    countCommand="$1 count${2#countsleaderboard}"; shift; shift
 			    countsleaderboardExtension "$countCommand" "$@"
 			    set --
 			    ;;
 		    # Synthesized new command variants of existing commands that support appended
 		    # filters (like *mine).
 			counts*)
-			    countCommand="git-wrapper $1 count${2#counts}"; shift; shift
+			    countCommand="$1 count${2#counts}"; shift; shift
 			    logonlyStdinExtension git-count "$countCommand" "$@"
 			    set --
 			    ;;
 			countmaxdaycommitsall*)
-			    countCommand="git-wrapper $1 countmaxdaycommits${2#countmaxdaycommitsall}"; shift; shift
+			    countCommand="$1 countmaxdaycommits${2#countmaxdaycommitsall}"; shift; shift
 			    logonlyStdinExtension git-countmaxdaycommits "$countCommand" "$@"
 			    set --
 			    ;;
 			commitsperdayall*)
-			    countCommand="git-wrapper $1 commitsperday${2#commitsperdayall}"; shift; shift
+			    countCommand="$1 commitsperday${2#commitsperdayall}"; shift; shift
 			    logonlyStdinExtension git-commitsperday "$countCommand" "$@"
 			    set --
 			    ;;
 			commitages)
-			    countCommand="git-wrapper $1 commitage"; shift; shift
+			    countCommand="$1 commitage"; shift; shift
 			    logonlyStdinExtension git-commitage "$countCommand" "$@"
 			    set --
 			    ;;
 			@(@(who|*)@(when|first|last)all?(st|i|I|samefiles)))
-			    tallyCommand="${2/all/}"; logonlyCommand="git-wrapper $1 $tallyCommand"; shift; shift
-			    logonlyStdinExtension "$tallyCommand" "$logonlyCommand" "$@"
+			    tallyCommand="${2/all/}"; logonlyCommand="$1 $tallyCommand"; shift; shift
+			    logonlyStdinExtension "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			commit@(keyword|taskid)tallies*)
@@ -356,22 +356,22 @@ parseCommand()
 			    set --
 			    ;;
 			churnall*)
-			    logonlyCommand="git-wrapper $1 churn${2#churnall}"; shift; shift
+			    logonlyCommand="$1 churn${2#churnall}"; shift; shift
 			    logonlyStdinExtension git-churn "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			activityall*)
-			    tallyCommand="${2/all/}"; logonlyCommand="git-wrapper $1 $tallyCommand"; shift; shift
-			    logonlyStdinExtension "$tallyCommand" "$logonlyCommand" "$@"
+			    tallyCommand="${2/all/}"; logonlyCommand="$1 $tallyCommand"; shift; shift
+			    logonlyStdinExtension "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			logs-distribution*)
-			    logDistributionCommand="git-wrapper $1 logdistribution${2#logs-distribution}"; shift; shift
+			    logDistributionCommand="$1 logdistribution${2#logs-distribution}"; shift; shift
 			    logonlyStdinExtension git-logdistribution "$logDistributionCommand" "$@"
 			    set --
 			    ;;
 			turmoilall*)
-			    logonlyCommand="git-wrapper $1 turmoil${2#turmoilall}"; shift; shift
+			    logonlyCommand="$1 turmoil${2#turmoilall}"; shift; shift
 			    logonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
 			    set --
 			    ;;
@@ -386,18 +386,18 @@ parseCommand()
 			    overtimeCommandExtension GIT_LOGMSGSTATOVERTIME "$logMsgStatCommand" "$logMsgStatSynthesizedCommand" "$@"
 			    ;;
 			logs-msgstat*)
-			    logsMsgStatCommand="git-wrapper $1 logmsgstat${2#logs-msgstat}"; shift; shift
+			    logsMsgStatCommand="$1 logmsgstat${2#logs-msgstat}"; shift; shift
 			    logonlyStdinExtension git-logmsgstat "$logsMsgStatCommand" "$@"
 			    set --
 			    ;;
 		    esac
 		fi
 
-		args=("$@")
+		args+=("$@")
 		;;
 	esac
     else
-	args=("$@")
+	args+=("$@")
     fi
 }
 

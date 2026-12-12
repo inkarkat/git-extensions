@@ -168,7 +168,7 @@ logRanges()
 
 processAggregates()
 {
-    local userCommitNum=0
+    local userCommitNum=0 previousCommitNums
     while IFS=$'\t' read -r timeRange scope commitNum
     do
 	timeRange="${timeRange##+([0-9])}"   # Strip the range count prefix; it was needed for sorting the grouped log output.
@@ -189,6 +189,7 @@ processAggregates()
 	    1)	totalCommitsPlural=;;
 	esac
 
+	local isChange=''; [ "$previousCommitNums" = "$totalCommitNum $userCommitNum" ] || isChange=t
 	if [ $userCommitNum -eq 0 ]; then
 	    if [ ${#userArgs[@]} -gt 0 ]; then
 		if [ "$timeRange" = 'overall' ]; then
@@ -198,8 +199,8 @@ processAggregates()
 		fi
 	    fi
 
-	    printf '%s\t%s commit%s\n' "$timeRange" "$totalCommits" "$totalCommitsPlural"
-	else
+	    [ ! "$isChange" ] || printf '%s\t%s commit%s\n' "$timeRange" "$totalCommits" "$totalCommitsPlural"
+	elif [ "$isChange" ]; then
 	    local userCommitProportion=$((100 * userCommitNum / totalCommitNum))
 	    if [ $userCommitProportion -eq 0 ]; then
 		printf '%s\t%s/%s commit%s\n' "$timeRange" "$userCommitNum" "$totalCommits" "$totalCommitsPlural"
@@ -208,6 +209,7 @@ processAggregates()
 	    fi
 	fi
 
+	previousCommitNums="$totalCommitNum $userCommitNum"
 	userCommitNum=0	# Clear to avoid reusing a stale value in case the user tally is not printed for the next range.
     done < <(
 	sort --unique \

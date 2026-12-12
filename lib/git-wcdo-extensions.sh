@@ -251,8 +251,11 @@ countsleaderboardExtension()
 
 accumulateLeaderboard()
 {
+    typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
     sort --field-separator $'\t' --key 2,2 --numeric-sort --reverse \
-	| column -s $'\t' -t
+	| truncateLongTail --field-separator $'\t' -1 \
+	| eval "column -s \$'\t' -t" \
+	"${pager:+|}" '"${pager[@]}"'
 }
 
 commitTalliesExtension()

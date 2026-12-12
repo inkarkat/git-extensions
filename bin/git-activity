@@ -8,7 +8,10 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--author=<pattern>] [--committer=<pattern>] [--custom-range NAME [--custom-since=<date1>] [--custom-until=<date2>]] [--since=<date>] [--until=<date>] [<log-options>] [[--] <pathspec>...] [-?|-h|--help]'
+    local logArgs='[--author=<pattern>] [--committer=<pattern>] [--custom-range NAME [--custom-since=<date1>] [--custom-until=<date2>]] [--since=<date>] [--until=<date>] [<log-options>] [<revision-range>] [[--] <pathspec>...]'
+    local tallyArgs='[--author=<pattern>] [--committer=<pattern>] [--custom-range NAME]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$logArgs [-?|-h|--help]"
+    printf 'Usage: %q %s | %q %s\n' "$(basename "$1")" "--log-only $logArgs" "$(basename "$1")" "--stdin $tallyArgs"
 }
 printUsage()
 {
@@ -60,6 +63,7 @@ typeset -a gitCustomRangeArgs=()
 typeset -a gitLogArgs=()
 startDate=
 endDate=
+typeset -a processor=(sort --numeric-sort)
 action=logAndTallyRanges
 while [ $# -ne 0 ]
 do
@@ -79,6 +83,9 @@ do
 	--since=*)	endDate="${1#--since=}"; shift;;
 	--until)	shift; startDate="${1?}"; shift;;
 	--until=*)	startDate="${1#--until=}"; shift;;
+
+	--log-only)	shift; action=logRanges;;
+	--stdin)	shift; action=tallyRanges; processor=(sumField --field-separator $'\t' --group-by 1 --sort-by +group --ignore-missing-fields 2 3);;
 
 	--)		gitLogArgs+=("$@"); shift; break;;
 	*)		gitLogArgs+=("$1"); shift;;
@@ -187,7 +194,7 @@ processAggregates()
 		printf '%s\t%s/%s commit%s\t%d%%\n' "$timeRange" "$userCommitNum" "$totalCommits" "$totalCommitsPlural" "$userCommitProportion"
 	    fi
 	fi
-    done < <(sort --numeric-sort)
+    done < <("${processor[@]}")
 }
 tallyRanges()
 {

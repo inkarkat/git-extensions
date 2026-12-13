@@ -110,7 +110,9 @@ evaluateChanges()
 	-v "fileFactor=$GIT_TURMOIL_FILE_FACTOR" \
 '
 function printTurmoil(turmoil, logLines) {
-    printf("%s %s\n", turmoil, logLines)
+    if (! seenCommit[currentCommit]) {
+	printf("%s %s\n", turmoil, logLines)
+    }
 }
 $1 ~ / files? changed$/ || ($1 == "" && $2 ~ / files? changed$/) {
     result = 0
@@ -132,6 +134,14 @@ $2 ~ /^characters?,$/ {
     next
 }
 {
+    noColorLine = gensub(/\x1b\[[0-9:;]*m/, "", "g", $0)
+    if (match(noColorLine, /^commit ([[:xdigit:]]+)/, parts)) {
+	if (currentCommit != "") {
+	    seenCommit[currentCommit] = 1
+	}
+	currentCommit = parts[1]
+    }
+
     zeroJoinedPreviousLines = zeroJoinedPreviousLines "\0" $0
 }
 END {

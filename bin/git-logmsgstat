@@ -137,17 +137,42 @@ getCommitMessages()
 	| convertToSingleLines
 }
 
+count()
+{
+    if printf '' | wc --total=never >/dev/null 2>&1; then
+	wc "${wcArgs[@]}" --total=never -- "$@"
+    else
+	# Compatibility: wc (GNU coreutils) 8.30 on Ubuntu 20.04 does not understand
+	# --total=never
+	LC_ALL=C wc "${wcArgs[@]}" -- "$@" \
+	    | sed -e '${ /[[:space:]]total$/d; }'
+    fi
+}
+
 tally()
 {
-    while IFS=$'\t' read -r _ line
-    do
-	if [ -n "$line" ]; then
-	    printf '%s\n' "${line//$'\a'/$'\n'}" \
-		| wc "${wcArgs[@]}"
-	else
-	    printf '0\n'
-	fi
-    done < <(sort --field-separator=$'\t' --key=1,1 --unique) \
+    tempDirspec="$(mktemp --directory --tmpdir "$(basename -- "$0")-XXXXXX" 2>/dev/null || { dirspec="${TMPDIR:-/tmp}/$(basename -- "$0").$$$RANDOM"; mkdir -p -- "$dirspec" && printf %s "$dirspec"; })" || exit $?
+    trap '${DEBUG:+debugcommand --module cleanup --} rm -rf -- "$tempDirspec" 2>/dev/null' EXIT
+
+    {
+	let count=0
+	typeset -a messageFilespecs=()
+	while IFS=$'\t' read -r _ line
+	do
+	    if [ -n "$line" ]; then
+		let count+=1
+		local filespec="${tempDirspec}/msg$count"
+		printf '%s\n' "${line//$'\a'/$'\n'}" > "$filespec"
+		messageFilespecs+=("$filespec")
+	    else
+		printf '0\n'
+	    fi
+	done < <(sort --field-separator=$'\t' --key=1,1 --unique)
+
+	[ ${#messageFilespecs[@]} -eq 0 ] \
+	    || count "${messageFilespecs[@]}"
+    } \
+	| field 1 \
 	| summarize
 }
 

@@ -118,12 +118,13 @@ Supports the following special commands and options:
 			    branches for each user in
 			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
-    [branch-range] br-lifetimes*over* [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>]
+    [branch-range] br-lifetimes*over{time,weeks,months,years} [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line lifetime, number of commits, commit range,
 			    author, date, tags and commit summary of merged
 			    branches staggered for date ranges in
 			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
+			    * stands for any filter (mine, team, ...)
     [branch-range] logs-msgstat* [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts) in
@@ -154,11 +155,12 @@ Supports the following special commands and options:
 			    request review to the actual review / comments on
 			    the PR for each reviewer separately in
 			    ${what}.
-    prs-reviewduration*over* [PRREVIEWDURATION-OPTIONS ...]
+    prs-reviewduration*over{time,weeks,months,years} [PRREVIEWDURATION-OPTIONS ...]
 			    Print durations from the opening / request of a pull
 			    request review to the actual review / comments on
 			    the PR staggered for date ranges in
 			    ${what}.
+			    * stands for any filter (mine, team, ...)
     untracked-sh [COMMAND ...]
 			    Open an interactive shell / execute COMMAND in
 			    $what that have

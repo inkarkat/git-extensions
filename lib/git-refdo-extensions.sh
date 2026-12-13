@@ -178,6 +178,7 @@ byEachCommandExtension()
     # into $byEachCommand to iterate over all revisions (for each user).
     eval "export ${aggregateCommandConfigVarPrefix}_AGGREGATE_COMMAND=\"\${quotedRefdoCommand}\${scopedAndFilteredByEachCommand}\""
     GIT_SEGREGATEDUSERCOMMAND_AGGREGATE_COMMAND="${quotedRefdoCommand}" \
+    GIT_SEGREGATEDUSERCOMMAND_SOURCE_ARGS="${GIT_REFDO_REVISION_MARKER:-{\}}" \
 	exec $byEachCommand "$@"
     # The exec aborts the original execution here, but that's fine as we'll be
     # invoked repeatedly for each user.

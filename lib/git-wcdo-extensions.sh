@@ -32,36 +32,38 @@ Supports the following special commands and options:
     [branch-range] counts* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Count and add up the amount of commits in
 			    $what that fall into
-			    the logged range.
+			    the logged range of all branches and tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] countmaxdaycommitsall* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Determine the maximum number of commits in a day in
 			    $what that fall into
-			    the logged range.
+			    the logged range of all branches and tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] commitsperdayall* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Determine the average number of commits in a day in
 			    $what that fall into
-			    the logged range.
+			    the logged range of all branches and tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] commitages [COMMITAGE-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Calculate / test the age (time of commit) of the
 			    commits in $what
-			    that fall into the logged range.
+			    that fall into the logged range of all branches and
+			    tags.
 			    [branch-range] is td, year, etc.
     [branch-range] (who(when|first|last)all|*(when|first|last)all)(|st|i|I|samefiles) [WHOWHEN-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Show the earliest and/or latest commit dates by name
 			    of the commits in $what
-			    that fall into the logged range.
+			    that fall into the logged range of all branches and
+			    tags.
 			    [branch-range] is td, year, etc.
     [branch-range] countsleaderboard* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    List $what
 			    ordered by the amount of commits in the logged range
-			    (omitting those without any commits).
-			    [branch-range] is td, year, etc.
+			    of all branches and tags (omitting those without any
+			    commits). [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] commitkeywordtallies* [OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Report counts and percentages of commit message
@@ -79,13 +81,15 @@ Supports the following special commands and options:
     [branch-range] churnall* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Show sorted number of changes per file in
 			    $what
-			    that fall into the logged range.
+			    that fall into the logged range of all branches and
+			    tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] activityall* [ACTIVITY-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Show sorted number of changes per file in
 			    $what
-			    that fall into the logged range.
+			    that fall into the logged range of all branches and
+			    tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] logs-distribution* [LOGDISTRIBUTION-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
@@ -97,7 +101,8 @@ Supports the following special commands and options:
     [branch-range] turmoilall* [TURMOIL-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Sorted Git log starting with the entries having the
 			    most changes in $what
-			    that fall into the logged range.
+			    that fall into the logged range of all branches and
+			    tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] br-lifetimes* [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
@@ -123,8 +128,9 @@ Supports the following special commands and options:
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts) in
 			    $what [that happened in
-			    the logged range]. [branch-range] is td, year, etc.
-			    * stands for any filter (mine, team, ...)
+			    the logged range] of all branches and tags.
+			    [branch-range] is td, year, etc. * stands for any
+			    filter (mine, team, ...)
     [branch-range] logs-msgstatbyeach [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts) for
@@ -231,21 +237,35 @@ HELPTEXT
 logonlyStdinExtension()
 {
     local stdinCommand="${1:?}"; shift
-    local logonlyCommand="${1:?}"; shift
+    local logonlyGitCommand="${1:?}"; shift
     # Supply any arguments both to the command that gets iterated over, and to the
     # command that accumulates and reports the data (it will ignore the log
     # options).
-    local quotedLogonlyArgs=; printf -v quotedLogonlyArgs ' %q' --log-only "$@"
-    wcdoArgs+=(--no-header --skip-files --no-git-color --command "${logonlyCommand}${quotedLogonlyArgs}")
+    wcdoArgs+=(--no-header --skip-files --no-git-color --separate-errors)
+    args=($logonlyGitCommand --log-only "$@")
+    accumulationCommand=($stdinCommand --stdin "$@")
+}
+
+repodoLogonlyStdinExtension()
+{
+    # Variant of logonlyStdinExtension() that iterates over all branches and tags in
+    # the repo. As we're iterating over working copies, we're interested in the
+    # bigger picture, so just considering the current branch is not enough.
+    local stdinCommand="${1:?}"; shift
+    local logonlyGitCommand="${1:?}"; shift
+    wcdoArgs+=(--no-header --skip-files --no-git-color --separate-errors)
+    # Note: Using --wrapper-exec to the user can still supply git-reporefdo
+    # arguments (like --local).
+    args=(reporefdo --no-header --no-git-color --wrapper-exec $logonlyGitCommand --log-only "${GIT_REFDO_REVISION_MARKER:-{\}}" "${GIT_REFDO_EXEC_END:-;}" "$@")
     accumulationCommand=($stdinCommand --stdin "$@")
 }
 
 countsleaderboardExtension()
 {
     local countCommand="${1:?}"; shift
-    local quotedCountArgs=; printf -v quotedCountArgs ' %q' --skip-empty "$@"
     export HEADER_ALWAYS_NEWLINE=t HEADER_COLON=$'\t' HEADER_NEWLINE='' HEADER_SEPARATOR='' # Tab-separated single line header format for postprocessing.
-    wcdoArgs+=(--skip-files --no-git-color --command "${countCommand}${quotedCountArgs}")
+    wcdoArgs+=(--skip-files --no-git-color --separate-errors)
+    args+=(reporefdo --wrapping --no-header --no-git-color $countCommand --skip-empty "${GIT_REFDO_REVISION_MARKER:-{\}}" "$@")
     accumulationCommand=(accumulateLeaderboard)
 }
 
@@ -279,8 +299,8 @@ commitTalliesExtension()
 	    *)		logArgs+=("$1"); shift;;
 	esac
     done
-    quotedLogArgs=; [ ${#logArgs[@]} -eq 0 ] || printf -v quotedLogArgs ' %q' "${logArgs[@]}"
-    wcdoArgs+=(--no-header --skip-files --no-git-color --command "git-wrapper ${logCommand}${filterSuffix}${quotedLogArgs}")
+    wcdoArgs+=(--no-header --skip-files --no-git-color --separate-errors)
+    args=(${logCommand}${filterSuffix} "${logArgs[@]}")
     accumulationCommand=("$tallyCommand" "${commitKeywordTallyArgs[@]}")
 }
 
@@ -290,7 +310,7 @@ byEachCommandExtension()
     local byEachCommand="${1:?}"; shift
     local scopedAndFilteredByEachCommand="${1:?}"; shift
     local wcdoCommand="$(basename -- "$0")"; wcdoCommand="${wcdoCommand#git-}"
-    local quotedWcdoCommand; printf -v quotedWcdoCommand '%q ' "$wcdoCommand" "${wcdoCommandArgs[@]}" --no-header --no-git-color "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}"
+    local quotedWcdoCommand; printf -v quotedWcdoCommand '%q ' "$wcdoCommand" "${wcdoCommandArgs[@]}" --no-header --no-git-color --separate-errors "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}"
 
     # The current wcdo-command needs to be injected into git-segregated-user-command
     # to obtain all users found in all working copies (not just the current
@@ -309,7 +329,7 @@ overtimeCommandExtension()
     local overtimeCommand="${1:?}"; shift
     local scopedAndFilteredOvertimeCommand="${1:?}"; shift
     local wcdoCommand="$(basename -- "$0")"; wcdoCommand="${wcdoCommand#git-}"
-    local quotedWcdoCommand; printf -v quotedWcdoCommand '%q ' "$wcdoCommand" "${wcdoCommandArgs[@]}" --no-header --no-git-color "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}"
+    local quotedWcdoCommand; printf -v quotedWcdoCommand '%q ' "$wcdoCommand" "${wcdoCommandArgs[@]}" --no-header --no-git-color --separate-errors "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}"
 
     # The current wcdo-command needs to be injected into $overtimeCommand to iterate
     # over all working copies (for each date range). Unlike
@@ -627,63 +647,63 @@ parseCommand()
 	    countsleaderboard*)
 		# Synthesized new command.
 
-		# Translate e.g. countsleaderboardmine to "git countmine".
+		# Translate e.g. countsleaderboardmine to "git countsmine".
 		# This way, all filters supplied by my various variants can be used.
-		countCommand="git count${1#countsleaderboard}"; shift
+		countCommand="counts${1#countsleaderboard}"; shift
 		countsleaderboardExtension "$countCommand" "$@"
 		;;
 	# Synthesized new command variants of existing commands that support appended
 	# filters (like *mine).
 	    counts*)
-		countCommand="git count${1#counts}"; shift
-		logonlyStdinExtension git-count "$countCommand" "$@"
+		countCommand="count${1#counts}"; shift
+		repodoLogonlyStdinExtension git-count "$countCommand" "$@"
 		;;
 	    countmaxdaycommitsall*)
-		countCommand="git countmaxdaycommits${1#countmaxdaycommitsall}"; shift
-		logonlyStdinExtension git-countmaxdaycommits "$countCommand" "$@"
+		countCommand="countmaxdaycommits${1#countmaxdaycommitsall}"; shift
+		repodoLogonlyStdinExtension git-countmaxdaycommits "$countCommand" "$@"
 		;;
 	    commitsperdayall*)
-		countCommand="git commitsperday${1#commitsperdayall}"; shift
-		logonlyStdinExtension git-commitsperday "$countCommand" "$@"
+		countCommand="commitsperday${1#commitsperdayall}"; shift
+		repodoLogonlyStdinExtension git-commitsperday "$countCommand" "$@"
 		;;
 	    commitages)
 		shift
-		logonlyStdinExtension git-commitage git-commitage "$@"
+		repodoLogonlyStdinExtension git-commitage commitage "$@"
 		;;
-	    @(@(who|*)@(when|first|last)all?(st|i|I|samefiles)))
-		whowhenCommand="git-wrapper ${1/all/}"; shift
-		logonlyStdinExtension "$whowhenCommand" "$whowhenCommand" "$@"
+	    @(who|*)@(when|first|last)all?(st|i|I|samefiles))
+		whowhenCommand="${1/all/}"; shift
+		repodoLogonlyStdinExtension "git-wrapper $whowhenCommand" "$whowhenCommand" "$@"
 		;;
 	    commit@(keyword|taskid)tallies*)
 		tallyCommand="${1%tallies*}tally"; filterSuffix="${1#*tallies}"; shift
 		commitTalliesExtension '' "git-$tallyCommand" "$filterSuffix" "$@"
 		;;
 	    churnall*)
-		logonlyCommand="git churn${1#churnall}"; shift
-		logonlyStdinExtension git-churn "$logonlyCommand" "$@"
+		logonlyCommand="churn${1#churnall}"; shift
+		repodoLogonlyStdinExtension git-churn "$logonlyCommand" "$@"
 		;;
 	    activityall*)
-		activityCommand="git-wrapper ${1/all/}"; shift
-		logonlyStdinExtension "$activityCommand" "$activityCommand" "$@"
+		activityCommand="${1/all/}"; shift
+		repodoLogonlyStdinExtension "git-wrapper $activityCommand" "$activityCommand" "$@"
 		;;
 	    logs-distribution*)
-		logDistributionCommand="git logdistribution${1#logs-distribution}"; shift
+		logDistributionCommand="logdistribution${1#logs-distribution}"; shift
 		logonlyStdinExtension git-logdistribution "$logDistributionCommand" "$@"
 		;;
 	    turmoilall*)
-		logonlyCommand="git turmoil${1#turmoilall}"; shift
-		logonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
+		logonlyCommand="turmoil${1#turmoilall}"; shift
+		repodoLogonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
 		;;
 	    br-lifetimesbyeach)
 		shift
 		byEachCommandExtension GIT_BRLIFETIMESBYEACH git-brlifetimesbyeach br-lifetimes "$@"
 		;;
 	    br-lifetimes*over*)
-		brLifetimesCommand="git br${1#br-}"; shift
+		brLifetimesCommand="git-wrapper br${1#br-}"; shift
 		overtimeCommandExtension GIT_BRLIFETIMESOVERTIME "$brLifetimesCommand" br-lifetimes "$@"
 		;;
 	    br-lifetimes*)
-		brLifetimesCommand="git brlifetimes${1#br-lifetimes}"; shift
+		brLifetimesCommand="brlifetimes${1#br-lifetimes}"; shift
 		logonlyStdinExtension git-brlifetimes "$brLifetimesCommand" "$@"
 		;;
 	    logs-msgstatbyeach)
@@ -691,12 +711,12 @@ parseCommand()
 		byEachCommandExtension GIT_LOGMSGSTATBYEACH git-logmsgstatbyeach logs-msgstat "$@"
 		;;
 	    logs-msgstat*over*)
-		logMsgStatCommand="git log${1#logs-}"; shift
+		logMsgStatCommand="git-wrapper log${1#logs-}"; shift
 		overtimeCommandExtension GIT_LOGMSGSTATOVERTIME "$logMsgStatCommand" logs-msgstat "$@"
 		;;
 	    logs-msgstat*)
-		logsMsgStatCommand="git logmsgstat${1#logs-msgstat}"; shift
-		logonlyStdinExtension git-logmsgstat "$logsMsgStatCommand" "$@"
+		logsMsgStatCommand="logmsgstat${1#logs-msgstat}"; shift
+		repodoLogonlyStdinExtension git-logmsgstat "$logsMsgStatCommand" "$@"
 		;;
 	    prs-reviewdurationbyeach)
 		shift
@@ -704,12 +724,12 @@ parseCommand()
 		byEachCommandExtension HUB_PRREVIEWDURATIONBYEACH hub-prreviewdurationbyeach prs-reviewduration "$@"
 		;;
 	    prs-reviewduration*over*)
-		prReviewDurationCommand="hub pr${1#prs-}"; shift
+		prReviewDurationCommand="hub-wrapper pr${1#prs-}"; shift
 		overtimeCommandExtension HUB_PRREVIEWDURATIONOVERTIME "$prReviewDurationCommand" prs-reviewduration "$@"
 		;;
 	    prs-reviewduration*)
 		wcdoArgs+=(--predicate-command 'git-existsremote')
-		hubPrreviewdurationCommand="hub-wrapper prreviewduration${1#prs-reviewduration}"; shift
+		hubPrreviewdurationCommand="prreviewduration${1#prs-reviewduration}"; shift
 		logonlyStdinExtension hub-prreviewduration "$hubPrreviewdurationCommand" "$@"
 		;;
 	    *)
@@ -717,35 +737,35 @@ parseCommand()
 		    case "$2" in
 			countsleaderboard*)
 			    # Synthesized new command.
-			    countCommand="git $1 count${2#countsleaderboard}"; shift; shift
+			    countCommand="$1 counts${2#countsleaderboard}"; shift; shift
 			    countsleaderboardExtension "$countCommand" "$@"
 			    set --
 			    ;;
 		    # Synthesized new command variants of existing commands that support appended
 		    # filters (like *mine).
 			counts*)
-			    countCommand="git $1 count${2#counts}"; shift; shift
-			    logonlyStdinExtension git-count "$countCommand" "$@"
+			    countCommand="$1 count${2#counts}"; shift; shift
+			    repodoLogonlyStdinExtension git-count "$countCommand" "$@"
 			    set --
 			    ;;
 			countmaxdaycommitsall*)
-			    countCommand="git $1 countmaxdaycommits${2#countmaxdaycommitsall}"; shift; shift
-			    logonlyStdinExtension git-countmaxdaycommits "$countCommand" "$@"
+			    countCommand="$1 countmaxdaycommits${2#countmaxdaycommitsall}"; shift; shift
+			    repodoLogonlyStdinExtension git-countmaxdaycommits "$countCommand" "$@"
 			    set --
 			    ;;
 			commitsperdayall*)
-			    countCommand="git $1 commitsperday${2#commitsperdayall}"; shift; shift
-			    logonlyStdinExtension git-commitsperday "$countCommand" "$@"
+			    countCommand="$1 commitsperday${2#commitsperdayall}"; shift; shift
+			    repodoLogonlyStdinExtension git-commitsperday "$countCommand" "$@"
 			    set --
 			    ;;
 			commitages)
-			    countCommand="git $1 commitage"; shift; shift
-			    logonlyStdinExtension git-commitage "$countCommand" "$@"
+			    countCommand="$1 commitage"; shift; shift
+			    repodoLogonlyStdinExtension git-commitage "$countCommand" "$@"
 			    set --
 			    ;;
-			@(@(who|*)@(when|first|last)all?(st|i|I|samefiles)))
-			    tallyCommand="${2/all/}"; logonlyCommand="git $1 $tallyCommand"; shift; shift
-			    logonlyStdinExtension "$tallyCommand" "$logonlyCommand" "$@"
+			@(who|*)@(when|first|last)all?(st|i|I|samefiles))
+			    tallyCommand="${2/all/}"; logonlyCommand="$1 $tallyCommand"; shift; shift
+			    repodoLogonlyStdinExtension "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			commit@(keyword|taskid)tallies*)
@@ -754,23 +774,23 @@ parseCommand()
 			    set --
 			    ;;
 			churnall*)
-			    logonlyCommand="git $1 churn${2#churnall}"; shift; shift
-			    logonlyStdinExtension git-churn "$logonlyCommand" "$@"
+			    logonlyCommand="$1 churn${2#churnall}"; shift; shift
+			    repodoLogonlyStdinExtension git-churn "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			activityall*)
-			    tallyCommand="${2/all/}"; logonlyCommand="git $1 $tallyCommand"; shift; shift
-			    logonlyStdinExtension "$tallyCommand" "$logonlyCommand" "$@"
+			    tallyCommand="${2/all/}"; logonlyCommand="$1 $tallyCommand"; shift; shift
+			    repodoLogonlyStdinExtension "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			logs-distribution*)
-			    logDistributionCommand="git $1 logdistribution${2#logs-distribution}"; shift; shift
+			    logDistributionCommand="$1 logdistribution${2#logs-distribution}"; shift; shift
 			    logonlyStdinExtension git-logdistribution "$logDistributionCommand" "$@"
 			    set --
 			    ;;
 			turmoilall*)
-			    logonlyCommand="git $1 turmoil${2#turmoilall}"; shift; shift
-			    logonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
+			    logonlyCommand="$1 turmoil${2#turmoilall}"; shift; shift
+			    repodoLogonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			br-lifetimesbyeach)
@@ -778,13 +798,13 @@ parseCommand()
 			    byEachCommandExtension GIT_BRLIFETIMESBYEACH git-brlifetimesbyeach "$brLifetimesSynthesizedCommand" "$@"
 			    ;;
 			br-lifetimes*over*)
-			    brLifetimesCommand="git br${2#br-}"
+			    brLifetimesCommand="git-wrapper br${2#br-}"
 			    brLifetimesSynthesizedCommand="$1 br-lifetimes"
 			    shift; shift
 			    overtimeCommandExtension GIT_BRLIFETIMESOVERTIME "$brLifetimesCommand" "$brLifetimesSynthesizedCommand" "$@"
 			    ;;
 			br-lifetimes*)
-			    brLifetimesCommand="git $1 brlifetimes${2#br-lifetimes}"; shift; shift
+			    brLifetimesCommand="$1 brlifetimes${2#br-lifetimes}"; shift; shift
 			    logonlyStdinExtension git-brlifetimes "$brLifetimesCommand" "$@"
 			    set --
 			    ;;
@@ -793,14 +813,14 @@ parseCommand()
 			    byEachCommandExtension GIT_LOGMSGSTATBYEACH git-logmsgstatbyeach "$logMsgStatSynthesizedCommand" "$@"
 			    ;;
 			logs-msgstat*over*)
-			    logMsgStatCommand="git log${2#logs-}"
+			    logMsgStatCommand="git-wrapper log${2#logs-}"
 			    logMsgStatSynthesizedCommand="$1 logs-msgstat"
 			    shift; shift
 			    overtimeCommandExtension GIT_LOGMSGSTATOVERTIME "$logMsgStatCommand" "$logMsgStatSynthesizedCommand" "$@"
 			    ;;
 			logs-msgstat*)
-			    logsMsgStatCommand="git $1 logmsgstat${2#logs-msgstat}"; shift; shift
-			    logonlyStdinExtension git-logmsgstat "$logsMsgStatCommand" "$@"
+			    logsMsgStatCommand="$1 logmsgstat${2#logs-msgstat}"; shift; shift
+			    repodoLogonlyStdinExtension git-logmsgstat "$logsMsgStatCommand" "$@"
 			    set --
 			    ;;
 			# no br-variant form of prs-reviewdurationbyeach
@@ -808,11 +828,11 @@ parseCommand()
 		    esac
 		fi
 
-		args=("$@")
+		args+=("$@")
 		;;
 	esac
     else
-	args=("$@")
+	args+=("$@")
     fi
 }
 

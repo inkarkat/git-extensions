@@ -109,6 +109,11 @@ evaluateChanges()
     awk "${awkSourceFieldSeparatorArgs[@]}" \
 	-v "fileFactor=$GIT_TURMOIL_FILE_FACTOR" \
 '
+function printTurmoil(turmoil, logLines) {
+    if (! seenCommit[currentCommit]) {
+	printf("%s %s\n", turmoil, logLines)
+    }
+}
 $1 ~ / files? changed$/ || ($1 == "" && $2 ~ / files? changed$/) {
     result = 0
     resultFactor = fileFactor
@@ -119,21 +124,29 @@ $1 ~ / files? changed$/ || ($1 == "" && $2 ~ / files? changed$/) {
 	}
     }
 
-    printf("%s %s%s\n", result, $0, zeroJoinedPreviousLines)
+    printTurmoil(result, $0 zeroJoinedPreviousLines)
     zeroJoinedPreviousLines = ""
     next
 }
 $2 ~ /^characters?,$/ {
-    printf("%d %s%s\n", $1, $0, zeroJoinedPreviousLines)
+    printTurmoil($1, $0 zeroJoinedPreviousLines)
     zeroJoinedPreviousLines = ""
     next
 }
 {
+    noColorLine = gensub(/\x1b\[[0-9:;]*m/, "", "g", $0)
+    if (match(noColorLine, /^commit ([[:xdigit:]]+)/, parts)) {
+	if (currentCommit != "") {
+	    seenCommit[currentCommit] = 1
+	}
+	currentCommit = parts[1]
+    }
+
     zeroJoinedPreviousLines = zeroJoinedPreviousLines "\0" $0
 }
 END {
     if (zeroJoinedPreviousLines != "") {
-	printf("0 %s\n", zeroJoinedPreviousLines)
+	printTurmoil(0, zeroJoinedPreviousLines)
     }
 }
 '

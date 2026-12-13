@@ -650,7 +650,7 @@ parseCommand()
 		shift
 		logonlyStdinExtension git-commitage commitage "$@"
 		;;
-	    @(@(who|*)@(when|first|last)all?(st|i|I|samefiles)))
+	    @(who|*)@(when|first|last)all?(st|i|I|samefiles))
 		whowhenCommand="${1/all/}"; shift
 		logonlyStdinExtension "git-wrapper $whowhenCommand" "$whowhenCommand" "$@"
 		;;
@@ -743,7 +743,7 @@ parseCommand()
 			    logonlyStdinExtension git-commitage "$countCommand" "$@"
 			    set --
 			    ;;
-			@(@(who|*)@(when|first|last)all?(st|i|I|samefiles)))
+			@(who|*)@(when|first|last)all?(st|i|I|samefiles))
 			    tallyCommand="${2/all/}"; logonlyCommand="$1 $tallyCommand"; shift; shift
 			    logonlyStdinExtension "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
 			    set --

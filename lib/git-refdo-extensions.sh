@@ -98,12 +98,13 @@ Supports the following special commands and options:
 			    each user in
 			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
-    [branch-range] logs-msgstat*over* [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>]
+    [branch-range] logs-msgstat*over{time,weeks,months,years} [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts)
 			    staggered for date ranges in
 			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
+			    * stands for any filter (mine, team, ...)
 HELPTEXT
     [ "$GIT_REFDOEXTENSIONS_ADDITIONAL_EXTENSIONS" ] && printf '%s\n' "$GIT_REFDOEXTENSIONS_ADDITIONAL_EXTENSIONS"
     "$GIT_REFDOEXTENSIONS_WRAPPEE" --help 2>&1 | sed -e "${splitPattern}p" -e "1,${splitPattern}d"

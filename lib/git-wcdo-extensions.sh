@@ -62,8 +62,8 @@ Supports the following special commands and options:
     [branch-range] countsleaderboard* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    List $what
 			    ordered by the amount of commits in the logged range
-			    (omitting those without any commits).
-			    [branch-range] is td, year, etc.
+			    of all branches and tags (omitting those without any
+			    commits). [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] commitkeywordtallies* [OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Report counts and percentages of commit message
@@ -265,7 +265,7 @@ countsleaderboardExtension()
     local countCommand="${1:?}"; shift
     export HEADER_ALWAYS_NEWLINE=t HEADER_COLON=$'\t' HEADER_NEWLINE='' HEADER_SEPARATOR='' # Tab-separated single line header format for postprocessing.
     wcdoArgs+=(--skip-files --no-git-color --separate-errors)
-    args+=($countCommand --skip-empty "$@")
+    args+=(reporefdo --wrapping --no-header --no-git-color $countCommand --skip-empty "${GIT_REFDO_REVISION_MARKER:-{\}}" "$@")
     accumulationCommand=(accumulateLeaderboard)
 }
 
@@ -647,9 +647,9 @@ parseCommand()
 	    countsleaderboard*)
 		# Synthesized new command.
 
-		# Translate e.g. countsleaderboardmine to "git countmine".
+		# Translate e.g. countsleaderboardmine to "git countsmine".
 		# This way, all filters supplied by my various variants can be used.
-		countCommand="count${1#countsleaderboard}"; shift
+		countCommand="counts${1#countsleaderboard}"; shift
 		countsleaderboardExtension "$countCommand" "$@"
 		;;
 	# Synthesized new command variants of existing commands that support appended
@@ -737,7 +737,7 @@ parseCommand()
 		    case "$2" in
 			countsleaderboard*)
 			    # Synthesized new command.
-			    countCommand="$1 count${2#countsleaderboard}"; shift; shift
+			    countCommand="$1 counts${2#countsleaderboard}"; shift; shift
 			    countsleaderboardExtension "$countCommand" "$@"
 			    set --
 			    ;;

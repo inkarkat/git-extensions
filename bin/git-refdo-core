@@ -171,6 +171,25 @@ addGitCommand()
     esac
     cmd+=' "${gitColorArg[@]}"'	# Don't quote so the variable gets interpolated. This is important for --wrapper-exec because the parsing happens before gitColorArg has been set.
 
+    if [ "$isWrapping" ]; then
+	while [ $# -ne 0 ]
+	do
+	    case "$1" in
+		-*)	if [ -n "$GIT_REFDO_SOURCE_COMMAND" ] && argCount=$(eval "$GIT_REFDO_SOURCE_COMMAND" '--understands "$@"'); then
+			    gitSourceCommandArgs+=("${@:1:argCount}")
+			    shift $argCount
+			    argCount $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    printf -v cmd '%s %q' "$cmd" "$1"; shift
+			fi
+			;;
+		--)	cmd+=" $1"; shift; break;;
+		*)	printf -v cmd '%s %q' "$cmd" "$1"; shift
+	    esac
+	done
+    fi
     local quotedSimpleCommand; [ $# -eq 0 ] || printf -v quotedSimpleCommand ' %q' "$@"
     cmd+="$quotedSimpleCommand"
     printf -v escapedRevisionMarker %q "$revisionMarker"
@@ -195,6 +214,7 @@ revisionNum=
 typeset -a sourceRevisions=()
 typeset -a gitSourceCommandArgs=()
 gitFromCommand=
+isWrapping=
 isWrapper=$GIT_REFDO_IS_WRAPPER
 option() { :; }
 parameter() { :; }
@@ -265,6 +285,10 @@ do
 			    argCount $((originalArgNum - $#))
 			    ;;
 	--command|-c)	shift; commands+="${commands:+ $GIT_REFDO_COMMAND_JOINER }$1"; shift; isWrapper=; parameter;;
+	--wrapping)	# This is an undocumented flag that enables parsing of GIT_REFDO_SOURCE_COMMAND
+			# arguments in SIMPLECOMMAND (for when --wrapper-exec cannot be used, e.g.
+			# because special commands of git-refdo-extensions.sh are passed).
+			shift; isWrapping=t; option;;
 	--wrapper-exec)	originalArgNum=$#; shift
 			# This is an undocumented variant of --exec that adds trailing SIMPLECOMMAND
 			# arguments to its command instead of defining a separate command.

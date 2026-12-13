@@ -32,30 +32,32 @@ Supports the following special commands and options:
     [branch-range] counts* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Count and add up the amount of commits in
 			    $what that fall into
-			    the logged range.
+			    the logged range of all branches and tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] countmaxdaycommitsall* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Determine the maximum number of commits in a day in
 			    $what that fall into
-			    the logged range.
+			    the logged range of all branches and tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] commitsperdayall* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Determine the average number of commits in a day in
 			    $what that fall into
-			    the logged range.
+			    the logged range of all branches and tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] commitages [COMMITAGE-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Calculate / test the age (time of commit) of the
 			    commits in $what
-			    that fall into the logged range.
+			    that fall into the logged range of all branches and
+			    tags.
 			    [branch-range] is td, year, etc.
     [branch-range] (who(when|first|last)all|*(when|first|last)all)(|st|i|I|samefiles) [WHOWHEN-ARGS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Show the earliest and/or latest commit dates by name
 			    of the commits in $what
-			    that fall into the logged range.
+			    that fall into the logged range of all branches and
+			    tags.
 			    [branch-range] is td, year, etc.
     [branch-range] countsleaderboard* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    List $what
@@ -79,13 +81,15 @@ Supports the following special commands and options:
     [branch-range] churnall* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Show sorted number of changes per file in
 			    $what
-			    that fall into the logged range.
+			    that fall into the logged range of all branches and
+			    tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] activityall* [ACTIVITY-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Show sorted number of changes per file in
 			    $what
-			    that fall into the logged range.
+			    that fall into the logged range of all branches and
+			    tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] logs-distribution* [LOGDISTRIBUTION-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
@@ -97,7 +101,8 @@ Supports the following special commands and options:
     [branch-range] turmoilall* [TURMOIL-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Sorted Git log starting with the entries having the
 			    most changes in $what
-			    that fall into the logged range.
+			    that fall into the logged range of all branches and
+			    tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] br-lifetimes* [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
@@ -123,8 +128,9 @@ Supports the following special commands and options:
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts) in
 			    $what [that happened in
-			    the logged range]. [branch-range] is td, year, etc.
-			    * stands for any filter (mine, team, ...)
+			    the logged range] of all branches and tags.
+			    [branch-range] is td, year, etc. * stands for any
+			    filter (mine, team, ...)
     [branch-range] logs-msgstatbyeach [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts) for
@@ -237,6 +243,20 @@ logonlyStdinExtension()
     # options).
     wcdoArgs+=(--no-header --skip-files --no-git-color)
     args=($logonlyGitCommand --log-only "$@")
+    accumulationCommand=($stdinCommand --stdin "$@")
+}
+
+repodoLogonlyStdinExtension()
+{
+    # Variant of logonlyStdinExtension() that iterates over all branches and tags in
+    # the repo. As we're iterating over working copies, we're interested in the
+    # bigger picture, so just considering the current branch is not enough.
+    local stdinCommand="${1:?}"; shift
+    local logonlyGitCommand="${1:?}"; shift
+    wcdoArgs+=(--no-header --skip-files --no-git-color)
+    # Note: Using --wrapper-exec to the user can still supply git-reporefdo
+    # arguments (like --local).
+    args=(reporefdo --no-header --no-git-color --wrapper-exec $logonlyGitCommand --log-only "${GIT_REFDO_REVISION_MARKER:-{\}}" "${GIT_REFDO_EXEC_END:-;}" "$@")
     accumulationCommand=($stdinCommand --stdin "$@")
 }
 
@@ -636,23 +656,23 @@ parseCommand()
 	# filters (like *mine).
 	    counts*)
 		countCommand="count${1#counts}"; shift
-		logonlyStdinExtension git-count "$countCommand" "$@"
+		repodoLogonlyStdinExtension git-count "$countCommand" "$@"
 		;;
 	    countmaxdaycommitsall*)
 		countCommand="countmaxdaycommits${1#countmaxdaycommitsall}"; shift
-		logonlyStdinExtension git-countmaxdaycommits "$countCommand" "$@"
+		repodoLogonlyStdinExtension git-countmaxdaycommits "$countCommand" "$@"
 		;;
 	    commitsperdayall*)
 		countCommand="commitsperday${1#commitsperdayall}"; shift
-		logonlyStdinExtension git-commitsperday "$countCommand" "$@"
+		repodoLogonlyStdinExtension git-commitsperday "$countCommand" "$@"
 		;;
 	    commitages)
 		shift
-		logonlyStdinExtension git-commitage commitage "$@"
+		repodoLogonlyStdinExtension git-commitage commitage "$@"
 		;;
 	    @(who|*)@(when|first|last)all?(st|i|I|samefiles))
 		whowhenCommand="${1/all/}"; shift
-		logonlyStdinExtension "git-wrapper $whowhenCommand" "$whowhenCommand" "$@"
+		repodoLogonlyStdinExtension "git-wrapper $whowhenCommand" "$whowhenCommand" "$@"
 		;;
 	    commit@(keyword|taskid)tallies*)
 		tallyCommand="${1%tallies*}tally"; filterSuffix="${1#*tallies}"; shift
@@ -660,11 +680,11 @@ parseCommand()
 		;;
 	    churnall*)
 		logonlyCommand="churn${1#churnall}"; shift
-		logonlyStdinExtension git-churn "$logonlyCommand" "$@"
+		repodoLogonlyStdinExtension git-churn "$logonlyCommand" "$@"
 		;;
 	    activityall*)
 		activityCommand="${1/all/}"; shift
-		logonlyStdinExtension "git-wrapper $activityCommand" "$activityCommand" "$@"
+		repodoLogonlyStdinExtension "git-wrapper $activityCommand" "$activityCommand" "$@"
 		;;
 	    logs-distribution*)
 		logDistributionCommand="logdistribution${1#logs-distribution}"; shift
@@ -672,7 +692,7 @@ parseCommand()
 		;;
 	    turmoilall*)
 		logonlyCommand="turmoil${1#turmoilall}"; shift
-		logonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
+		repodoLogonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
 		;;
 	    br-lifetimesbyeach)
 		shift
@@ -696,7 +716,7 @@ parseCommand()
 		;;
 	    logs-msgstat*)
 		logsMsgStatCommand="logmsgstat${1#logs-msgstat}"; shift
-		logonlyStdinExtension git-logmsgstat "$logsMsgStatCommand" "$@"
+		repodoLogonlyStdinExtension git-logmsgstat "$logsMsgStatCommand" "$@"
 		;;
 	    prs-reviewdurationbyeach)
 		shift
@@ -725,27 +745,27 @@ parseCommand()
 		    # filters (like *mine).
 			counts*)
 			    countCommand="$1 count${2#counts}"; shift; shift
-			    logonlyStdinExtension git-count "$countCommand" "$@"
+			    repodoLogonlyStdinExtension git-count "$countCommand" "$@"
 			    set --
 			    ;;
 			countmaxdaycommitsall*)
 			    countCommand="$1 countmaxdaycommits${2#countmaxdaycommitsall}"; shift; shift
-			    logonlyStdinExtension git-countmaxdaycommits "$countCommand" "$@"
+			    repodoLogonlyStdinExtension git-countmaxdaycommits "$countCommand" "$@"
 			    set --
 			    ;;
 			commitsperdayall*)
 			    countCommand="$1 commitsperday${2#commitsperdayall}"; shift; shift
-			    logonlyStdinExtension git-commitsperday "$countCommand" "$@"
+			    repodoLogonlyStdinExtension git-commitsperday "$countCommand" "$@"
 			    set --
 			    ;;
 			commitages)
 			    countCommand="$1 commitage"; shift; shift
-			    logonlyStdinExtension git-commitage "$countCommand" "$@"
+			    repodoLogonlyStdinExtension git-commitage "$countCommand" "$@"
 			    set --
 			    ;;
 			@(who|*)@(when|first|last)all?(st|i|I|samefiles))
 			    tallyCommand="${2/all/}"; logonlyCommand="$1 $tallyCommand"; shift; shift
-			    logonlyStdinExtension "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
+			    repodoLogonlyStdinExtension "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			commit@(keyword|taskid)tallies*)
@@ -755,12 +775,12 @@ parseCommand()
 			    ;;
 			churnall*)
 			    logonlyCommand="$1 churn${2#churnall}"; shift; shift
-			    logonlyStdinExtension git-churn "$logonlyCommand" "$@"
+			    repodoLogonlyStdinExtension git-churn "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			activityall*)
 			    tallyCommand="${2/all/}"; logonlyCommand="$1 $tallyCommand"; shift; shift
-			    logonlyStdinExtension "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
+			    repodoLogonlyStdinExtension "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			logs-distribution*)
@@ -770,7 +790,7 @@ parseCommand()
 			    ;;
 			turmoilall*)
 			    logonlyCommand="$1 turmoil${2#turmoilall}"; shift; shift
-			    logonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
+			    repodoLogonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			br-lifetimesbyeach)
@@ -800,7 +820,7 @@ parseCommand()
 			    ;;
 			logs-msgstat*)
 			    logsMsgStatCommand="$1 logmsgstat${2#logs-msgstat}"; shift; shift
-			    logonlyStdinExtension git-logmsgstat "$logsMsgStatCommand" "$@"
+			    repodoLogonlyStdinExtension git-logmsgstat "$logsMsgStatCommand" "$@"
 			    set --
 			    ;;
 			# no br-variant form of prs-reviewdurationbyeach

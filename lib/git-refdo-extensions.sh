@@ -116,7 +116,7 @@ logonlyStdinExtension()
     # Supply any arguments both to the command that gets iterated over, and to the
     # command that accumulates and reports the data (it will ignore the log
     # options).
-    refdoArgs+=(--no-header --no-git-color)
+    refdoArgs+=(--no-header --no-git-color --separate-errors)
     args=($logonlyGitCommand --log-only "${GIT_REFDO_REVISION_MARKER:-{\}}" "$@")
     accumulationCommand=($stdinCommand --stdin "$@")
 }
@@ -125,7 +125,7 @@ countsleaderboardExtension()
 {
     local countCommand="${1:?}"; shift
     export HEADER_ALWAYS_NEWLINE=t HEADER_COLON=$'\t' HEADER_NEWLINE='' HEADER_SEPARATOR='' # Tab-separated single line header format for postprocessing.
-    refdoArgs+=(--no-git-color)
+    refdoArgs+=(--no-git-color --separate-errors)
     args+=($countCommand --skip-empty "${GIT_REFDO_REVISION_MARKER:-{\}}" "$@")
     accumulationCommand=(accumulateLeaderboard)
 }
@@ -160,7 +160,7 @@ commitTalliesExtension()
 	    *)		logArgs+=("$1"); shift;;
 	esac
     done
-    refdoArgs+=(--no-header --no-git-color)
+    refdoArgs+=(--no-header --no-git-color --separate-errors)
     args=(${logCommand}${filterSuffix} "${GIT_REFDO_REVISION_MARKER:-{\}}" "${logArgs[@]}")
     accumulationCommand=("$tallyCommand" "${commitKeywordTallyArgs[@]}")
 }
@@ -171,7 +171,7 @@ byEachCommandExtension()
     local byEachCommand="${1:?}"; shift
     local scopedAndFilteredByEachCommand="${1:?}"; shift
     local refdoCommand="$(basename -- "$0")"; refdoCommand="${refdoCommand#git-}"
-    local quotedRefdoCommand; printf -v quotedRefdoCommand '%q ' "$refdoCommand" --no-header --no-git-color "${refdoArgs[@]}" "${args[@]}"
+    local quotedRefdoCommand; printf -v quotedRefdoCommand '%q ' "$refdoCommand" --no-header --no-git-color --separate-errors "${refdoArgs[@]}" "${args[@]}"
 
     # The current refdo-command needs to be injected into
     # git-segregated-user-command to obtain all users found in all revisions, and
@@ -189,7 +189,7 @@ overtimeCommandExtension()
     local overtimeCommand="${1:?}"; shift
     local scopedAndFilteredOvertimeCommand="${1:?}"; shift
     local refdoCommand="$(basename -- "$0")"; refdoCommand="${refdoCommand#git-}"
-    local quotedRefdoCommand; printf -v quotedRefdoCommand '%q ' "$refdoCommand" --no-header --no-git-color "${refdoArgs[@]}" "${args[@]}"
+    local quotedRefdoCommand; printf -v quotedRefdoCommand '%q ' "$refdoCommand" --no-header --no-git-color --separate-errors "${refdoArgs[@]}" "${args[@]}"
 
     # The current refdo-command needs to be injected into $overtimeCommand to
     # iterate over all revisions (for each date range). Unlike

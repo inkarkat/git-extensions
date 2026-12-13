@@ -241,7 +241,7 @@ logonlyStdinExtension()
     # Supply any arguments both to the command that gets iterated over, and to the
     # command that accumulates and reports the data (it will ignore the log
     # options).
-    wcdoArgs+=(--no-header --skip-files --no-git-color)
+    wcdoArgs+=(--no-header --skip-files --no-git-color --separate-errors)
     args=($logonlyGitCommand --log-only "$@")
     accumulationCommand=($stdinCommand --stdin "$@")
 }
@@ -253,7 +253,7 @@ repodoLogonlyStdinExtension()
     # bigger picture, so just considering the current branch is not enough.
     local stdinCommand="${1:?}"; shift
     local logonlyGitCommand="${1:?}"; shift
-    wcdoArgs+=(--no-header --skip-files --no-git-color)
+    wcdoArgs+=(--no-header --skip-files --no-git-color --separate-errors)
     # Note: Using --wrapper-exec to the user can still supply git-reporefdo
     # arguments (like --local).
     args=(reporefdo --no-header --no-git-color --wrapper-exec $logonlyGitCommand --log-only "${GIT_REFDO_REVISION_MARKER:-{\}}" "${GIT_REFDO_EXEC_END:-;}" "$@")
@@ -264,7 +264,7 @@ countsleaderboardExtension()
 {
     local countCommand="${1:?}"; shift
     export HEADER_ALWAYS_NEWLINE=t HEADER_COLON=$'\t' HEADER_NEWLINE='' HEADER_SEPARATOR='' # Tab-separated single line header format for postprocessing.
-    wcdoArgs+=(--skip-files --no-git-color)
+    wcdoArgs+=(--skip-files --no-git-color --separate-errors)
     args+=($countCommand --skip-empty "$@")
     accumulationCommand=(accumulateLeaderboard)
 }
@@ -299,7 +299,7 @@ commitTalliesExtension()
 	    *)		logArgs+=("$1"); shift;;
 	esac
     done
-    wcdoArgs+=(--no-header --skip-files --no-git-color)
+    wcdoArgs+=(--no-header --skip-files --no-git-color --separate-errors)
     args=(${logCommand}${filterSuffix} "${logArgs[@]}")
     accumulationCommand=("$tallyCommand" "${commitKeywordTallyArgs[@]}")
 }
@@ -310,7 +310,7 @@ byEachCommandExtension()
     local byEachCommand="${1:?}"; shift
     local scopedAndFilteredByEachCommand="${1:?}"; shift
     local wcdoCommand="$(basename -- "$0")"; wcdoCommand="${wcdoCommand#git-}"
-    local quotedWcdoCommand; printf -v quotedWcdoCommand '%q ' "$wcdoCommand" "${wcdoCommandArgs[@]}" --no-header --no-git-color "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}"
+    local quotedWcdoCommand; printf -v quotedWcdoCommand '%q ' "$wcdoCommand" "${wcdoCommandArgs[@]}" --no-header --no-git-color --separate-errors "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}"
 
     # The current wcdo-command needs to be injected into git-segregated-user-command
     # to obtain all users found in all working copies (not just the current
@@ -329,7 +329,7 @@ overtimeCommandExtension()
     local overtimeCommand="${1:?}"; shift
     local scopedAndFilteredOvertimeCommand="${1:?}"; shift
     local wcdoCommand="$(basename -- "$0")"; wcdoCommand="${wcdoCommand#git-}"
-    local quotedWcdoCommand; printf -v quotedWcdoCommand '%q ' "$wcdoCommand" "${wcdoCommandArgs[@]}" --no-header --no-git-color "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}"
+    local quotedWcdoCommand; printf -v quotedWcdoCommand '%q ' "$wcdoCommand" "${wcdoCommandArgs[@]}" --no-header --no-git-color --separate-errors "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}"
 
     # The current wcdo-command needs to be injected into $overtimeCommand to iterate
     # over all working copies (for each date range). Unlike

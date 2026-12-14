@@ -80,22 +80,20 @@ Supports the following special commands and options:
 			    * stands for any filter (mine, team, ...)
     [branch-range] churnall* [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Show sorted number of changes per file in
-			    $what
-			    that fall into the logged range of all branches and
-			    tags.
+			    $what that
+			    fall into the logged range of all branches and tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] activityall* [ACTIVITY-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Show sorted number of changes per file in
-			    $what
-			    that fall into the logged range of all branches and
-			    tags.
+			    $what that
+			    fall into the logged range of all branches and tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] logs-distribution* [LOGDISTRIBUTION-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    Print the distribution of the number of commits in
-			    $what that fall into
-			    the logged range.
+			    $what that
+			    fall into the logged range of all branches and tags.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] turmoilall* [TURMOIL-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
@@ -692,7 +690,7 @@ parseCommand()
 		;;
 	    logs-distribution*)
 		logDistributionCommand="logdistribution${1#logs-distribution}"; shift
-		logonlyStdinExtension git-logdistribution "$logDistributionCommand" "$@"
+		repodoLogonlyStdinExtension git-logdistribution "$logDistributionCommand" "$@"
 		;;
 	    turmoilall*)
 		logonlyCommand="turmoil${1#turmoilall}"; shift
@@ -789,7 +787,7 @@ parseCommand()
 			    ;;
 			logs-distribution*)
 			    logDistributionCommand="$1 logdistribution${2#logs-distribution}"; shift; shift
-			    logonlyStdinExtension git-logdistribution "$logDistributionCommand" "$@"
+			    repodoLogonlyStdinExtension git-logdistribution "$logDistributionCommand" "$@"
 			    set --
 			    ;;
 			turmoilall*)

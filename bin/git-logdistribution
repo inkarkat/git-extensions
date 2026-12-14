@@ -94,6 +94,8 @@ typeset -a distributionReversedArg=()
 typeset -a distributionMinArg=(--min 0)
 typeset -a gitArgs=()
 userFormatPrefix='%a'	# Default to author dates.
+statArg=
+turmoilFormatPrefix=
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -127,13 +129,16 @@ do
 	--files-deleted)
 			shift; setSourceLogCommandForForPerDayCounts logFileCounts; gitArgs+=(--diff-filter=D);;
 	--turmoil)	shift
-			sourceLogCommand=(logTurmoil '')
+			sourceLogCommand=(logTurmoil)
+			statArg='--shortstat'
 			distributionArgs+=(--field-separator '[[:space:]:_/,-]' --count-field 9 --default-count 1)
 			;;
 	--turmoil-edstat)
 			shift
-			sourceLogCommand=(logTurmoil t)
+			sourceLogCommand=(logTurmoil)
+			statArg='--edstat'
 			distributionArgs+=(--field-separator '[[:space:]:_/,-]' --count-field 9 --default-count 1)
+			turmoilFormatPrefix=$'%H\n'
 			;;
 	--)		gitArgs+=("$1"); shift; break;;
 	*)		gitArgs+=("$1"); shift;;
@@ -174,11 +179,7 @@ logFileCounts()
 
 logTurmoil()
 {
-    local isEdstat="${1?}"; shift
-    [ "$isEdstat" ] \
-	&& local statArg='--edstat' \
-	|| local statArg='--shortstat'
-    git turmoil --pretty=format:"${isEdstat:+$'%H\n'}${userFormatPrefix}i" "$statArg" --join-shortstat ' ' --keep-turmoil "$@"
+    git turmoil --pretty=format:"${turmoilFormatPrefix}${userFormatPrefix}i" "$statArg" --join-shortstat ' ' --keep-turmoil "$@"
 }
 
 getLogs()

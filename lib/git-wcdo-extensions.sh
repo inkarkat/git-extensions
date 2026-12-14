@@ -1,7 +1,8 @@
 #!/bin/bash source-this-script
 shopt -qs extglob
 
-: ${GIT_WCDOEXTENSIONS_WRAPPEE:?}
+: ${GIT_WCDOEXTENSIONS_WRAPPEE:?}   # The command that uses the extensions.
+# GIT_WCDOEXTENSIONS_CORE   # The core command that is being wrapped and will finally execute. Defaults to $GIT_WCDOEXTENSIONS_WRAPPEE.
 : ${GIT_WCDOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND?}   # Flag whether there are -- ARGS [...] before a [-- SIMPLECOMMAND] (like in wcdo).
 : ${GIT_WCDOEXTENSIONS_WHAT:=CONFIGURED SUBJECTS}
 
@@ -841,8 +842,8 @@ parseCommand()
 executeCommand()
 {
     if [ ${#accumulationCommand[@]} -eq 0 ]; then
-	exec "$GIT_WCDOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}"
+	exec "${GIT_WCDOEXTENSIONS_CORE:-$GIT_WCDOEXTENSIONS_WRAPPEE}" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}"
     else
-	"$GIT_WCDOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}" | "${accumulationCommand[@]}"
+	"${GIT_WCDOEXTENSIONS_CORE:-$GIT_WCDOEXTENSIONS_WRAPPEE}" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}" | "${accumulationCommand[@]}"
     fi
 }

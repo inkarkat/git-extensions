@@ -78,6 +78,14 @@ RELATED COMMANDS:
 HELPTEXT
 }
 
+typeset -a sourceLogCommand=(logDates)
+typeset -a sortArgs=(--numeric-sort -k 2,2 -k 3,3 -k 4,4 -k 5,5 -k 6,6)	# Entire date: year, month, day, hour, minute
+setSourceLogCommandForPerDayCounts()
+{
+    sourceLogCommand=("$@")
+    sortArgs=(--unique -k 2,2n -k 3,3n -k 4,4n -k 5)	# No hour and minute, unique authors / files per day.
+}
+
 action=printGraphFromObtainedLogs
 distributionCommand=distribution-over-autorange
 typeset -a distributionArgs=()
@@ -86,7 +94,6 @@ typeset -a distributionReversedArg=()
 typeset -a distributionMinArg=(--min 0)
 typeset -a gitArgs=()
 userFormatPrefix='%a'	# Default to author dates.
-typeset -a sourceLogCommand=(logDates)
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -114,11 +121,11 @@ do
 			exit 2
 			;;
 	--committed)	shift; userFormatPrefix='%c';;
-	--authors)	shift; sourceLogCommand=(logAuthorCounts);;
-	--files)	shift; sourceLogCommand=(logFileCounts);;
-	--files-added)	shift; sourceLogCommand=(logFileCounts); gitArgs+=(--diff-filter=A);;
+	--authors)	shift; setSourceLogCommandForPerDayCounts logAuthorCounts;;
+	--files)	shift; setSourceLogCommandForPerDayCounts logFileCounts;;
+	--files-added)	shift; setSourceLogCommandForForPerDayCounts logFileCounts; gitArgs+=(--diff-filter=A);;
 	--files-deleted)
-			shift; sourceLogCommand=(logFileCounts); gitArgs+=(--diff-filter=D);;
+			shift; setSourceLogCommandForForPerDayCounts logFileCounts; gitArgs+=(--diff-filter=D);;
 	--turmoil)	shift
 			sourceLogCommand=(logTurmoil '')
 			distributionArgs+=(--field-separator '[[:space:]:_/,-]' --count-field 9 --default-count 1)
@@ -136,23 +143,33 @@ gitArgs+=("$@")
 
 logDates()
 {
-    git log --pretty=tformat:"${userFormatPrefix}i" "$@"
+    # Note: Need consistent (tab) separators in the output format here because sort
+    # only supports a single one.
+    git log \
+	    --date=$'format:%Y\t%m\t%d\t%H\t%M' \
+	    --pretty=tformat:$'%H\t'"${userFormatPrefix}d" \
+	    "$@"
 }
 
 logAuthorCounts()
 {
-    git log --pretty="format:${userFormatPrefix}s ${userFormatPrefix}N" "$@" \
-	| sort --unique | field 1
+    git log \
+	    --date=$'format:%Y\t%m\t%d' \
+	    --pretty=tformat:$'%H\t'"${userFormatPrefix}d"$'\t'"${userFormatPrefix}N" \
+	    "$@"
 }
 
 logFileCounts()
 {
-    git log --pretty=$'format:\t'"${userFormatPrefix}s" --name-only "$@" \
+    git log \
+	    --date=$'format:%Y\t%m\t%d' \
+	    --pretty=tformat:$'\t%H\t'"${userFormatPrefix}d" \
+	    --name-only \
+	    "$@" \
 	| sed \
-	    -e '/^\t[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}$/{ h; d; }' \
-	    -e '/^$/d' \
-	    -e 'G; s#^\([^\n]*\)\n\t\([0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}\)$#\2 \1#' \
-	| field 1
+		-e '/^\t[[:xdigit:]]\+\t[0-9]\{4\}\t[0-9]\{2\}\t[0-9]\{2\}$/{ h; d; }' \
+		-e '/^$/d' \
+		-e 'G; s#^\([^\n]*\)\n\t\([[:xdigit:]]\+\t[0-9]\{4\}\t[0-9]\{2\}\t[0-9]\{2\}\)$#\2\t\1#'
 }
 
 logTurmoil()
@@ -181,13 +198,23 @@ printGraphFromObtainedLogs()
 
 printGraphFromInput()
 {
-    sort --numeric-sort \
+    # First deduplicate the commits by their ID in field 1, then sort according to
+    # the date fields, and possibly deduplicate again (for counting authors or
+    # files).
+    sort --field-separator $'\t' --unique --key 1,1 \
+    	| sort --field-separator $'\t' "${sortArgs[@]}" \
 	| printGraph
 }
 
 printGraph()
 {
-    $distributionCommand "${distributionBaseDateArg[@]}" "${distributionReversedArg[@]}" "${distributionMinArg[@]}" "${distributionArgs[@]}"
+    $distributionCommand \
+	--year-field 2 \
+	--month-field 3 \
+	--day-field 4 \
+	--hour-field 5 \
+	--minute-field 6 \
+	"${distributionBaseDateArg[@]}" "${distributionReversedArg[@]}" "${distributionMinArg[@]}" "${distributionArgs[@]}"
 }
 
 $action

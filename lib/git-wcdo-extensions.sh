@@ -108,20 +108,21 @@ Supports the following special commands and options:
     [branch-range] br-lifetimes* [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    One-line lifetime, number of commits, commit range,
 			    author, date, tags and commit summary of merged
-			    branches in
+			    branches in all branches and tags of
 			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
     [branch-range] br-lifetimesbyeach [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line lifetime, number of commits, commit range,
 			    author, date, tags and commit summary of merged
-			    branches for each user in
+			    branches for each user in all branches and tags of
 			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
     [branch-range] br-lifetimes*over{time,weeks,months,years} [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>]
 			    One-line lifetime, number of commits, commit range,
 			    author, date, tags and commit summary of merged
-			    branches staggered for date ranges in
+			    branches staggered for date ranges in all branches
+			    and tags of
 			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
@@ -707,7 +708,7 @@ parseCommand()
 		;;
 	    br-lifetimes*)
 		brLifetimesCommand="brlifetimes${1#br-lifetimes}"; shift
-		logonlyStdinExtension git-brlifetimes "$brLifetimesCommand" "$@"
+		repodoLogonlyStdinExtension git-brlifetimes "$brLifetimesCommand" "$@"
 		;;
 	    logs-msgstatbyeach)
 		shift
@@ -808,7 +809,7 @@ parseCommand()
 			    ;;
 			br-lifetimes*)
 			    brLifetimesCommand="$1 brlifetimes${2#br-lifetimes}"; shift; shift
-			    logonlyStdinExtension git-brlifetimes "$brLifetimesCommand" "$@"
+			    repodoLogonlyStdinExtension git-brlifetimes "$brLifetimesCommand" "$@"
 			    set --
 			    ;;
 			logs-msgstatbyeach)

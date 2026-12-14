@@ -155,19 +155,34 @@ typeset -a colorArg=(${GIT_WCDO_COLOR:+--color} ${GIT_WCDO_COLOR})
 isDoneWorkingCopies=
 typeset -a wcArgs=()
 isRepeat=
+option() { :; }
+parameter() { :; }
+parameterToSep() { :; }
+argCount() { :; }
+endOfOptionsAndParameters() { :; }
+noUnderstand() { :; }
 while [ $# -ne 0 ]
 do
     case "$1" in
-	--help|-h|-\?)		shift; printLongUsage "$0"; exit 0;;
-	--abort-on-failure)	shift; abortComparison=-ne; abortStatus=0;;
-	--abort-on|-X)		shift; abortStatus="$1"; shift;;
-	--single-success)	shift; isSingleSuccess=t;;
-	--status-99-is-noop)	shift; isStatus99Noop=t;;
-	--skip-files)		shift; isSkipFiles=t;;
-	--skip-foreign|-s)	shift; isSkipForeign=t;;
-	--foreign-command)	shift; foreignCommands+="${foreignCommands:+ $GIT_WCDO_COMMAND_JOINER }$1"; shift;;
-	--predicate-command|-P)	shift; predicateCommands+="${predicateCommands:+ $GIT_WCDO_PREDICATECOMMAND_JOINER }$1"; shift;;
-	--predicate-exec)	shift
+	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
+	--understands)	shift
+			option() { printf 1; exit 0; }
+			parameter() { printf 2; exit 0; }
+			parameterToSep() { argCount "$@"; }
+			argCount() { local argCount="${1:?}"; printf $argCount; exit 0; }
+			endOfOptionsAndParameters() { exit 99; }
+			noUnderstand() { exit 1; }
+			;;
+
+	--abort-on-failure)	shift; abortComparison=-ne; abortStatus=0; option;;
+	--abort-on|-X)		shift; abortStatus="$1"; shift; parameter;;
+	--single-success)	shift; isSingleSuccess=t; option;;
+	--status-99-is-noop)	shift; isStatus99Noop=t; option;;
+	--skip-files)		shift; isSkipFiles=t; option;;
+	--skip-foreign|-s)	shift; isSkipForeign=t; option;;
+	--foreign-command)	shift; foreignCommands+="${foreignCommands:+ $GIT_WCDO_COMMAND_JOINER }$1"; shift; parameter;;
+	--predicate-command|-P)	shift; predicateCommands+="${predicateCommands:+ $GIT_WCDO_PREDICATECOMMAND_JOINER }$1"; shift; parameter;;
+	--predicate-exec)	originalArgNum=$#; shift
 				cmd=
 				while [ $# -gt 0 -a "$1" != "$GIT_WCDO_EXEC_END" ]
 				do
@@ -181,10 +196,11 @@ do
 				fi >&2
 				shift
 				predicateCommands+="${predicateCommands:+ $GIT_WCDO_PREDICATECOMMAND_JOINER }${cmd}"
+				argCount $((originalArgNum - $#))
 				;;
-	--not)			shift; predicateComparison=-ne;;
-	--command|-c)		shift; commands+="${commands:+ $GIT_WCDO_COMMAND_JOINER }$1"; shift;;
-	--exec)			shift
+	--not)			shift; predicateComparison=-ne; option;;
+	--command|-c)		shift; commands+="${commands:+ $GIT_WCDO_COMMAND_JOINER }$1"; shift; parameter;;
+	--exec)			originalArgNum=$#; shift
 				cmd=
 				while [ $# -gt 0 -a "$1" != "$GIT_WCDO_EXEC_END" ]
 				do
@@ -198,26 +214,32 @@ do
 				fi >&2
 				shift
 				commands+="${commands:+ $GIT_WCDO_COMMAND_JOINER }${cmd}"
+				argCount $((originalArgNum - $#))
 				;;
-	--no-pager)		shift; pager=();;
-	--no-header)		shift; isHeader=; useWithHeader=;;
+	--no-pager)		shift; pager=(); option;;
+	--no-header)		shift; isHeader=; useWithHeader=; option;;
 	--only-successful-dirs)
-				shift; useWithHeader=; compareOp=-eq; compareVar=dirspec;;
+				shift; useWithHeader=; compareOp=-eq; compareVar=dirspec; option;;
 	--only-successful-headers)
-				shift; useWithHeader=; compareOp=-eq; compareVar=header;;
-	--only-failing-dirs)	shift; useWithHeader=; compareOp=-ne; compareVar=dirspec;;
-	--only-failing-headers)	shift; useWithHeader=; compareOp=-ne; compareVar=header;;
-	--branch-name)		shift; isBranchName=t;;
-	--progress)		shift; progressSink="$1"; shift;;
-	--interactive|-i)	shift; isInteractive=t; pager=(); useWithHeader=; progressSink='addendum';;
-	--separate-errors)	shift; errorRedir='';;
-	--no-git-color)		shift; isGitColor=;;
-	--no-color|--color=*)	colorArg=("$1"); shift;;
-	--color)		colorArg=("$1" "$2"); shift; shift;;
-	--repeat)		shift; isRepeat=t;;
-	--)			shift; [ "$isDoneWorkingCopies" ] && break || isDoneWorkingCopies=t;;
-	-*)			{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
-	*)			if [ "$isDoneWorkingCopies" ]; then
+				shift; useWithHeader=; compareOp=-eq; compareVar=header; option;;
+	--only-failing-dirs)	shift; useWithHeader=; compareOp=-ne; compareVar=dirspec; option;;
+	--only-failing-headers)	shift; useWithHeader=; compareOp=-ne; compareVar=header; option;;
+	--branch-name)		shift; isBranchName=t; option;;
+	--progress)		shift; progressSink="$1"; shift; parameter;;
+	--interactive|-i)	shift; isInteractive=t; pager=(); useWithHeader=; progressSink='addendum'; option;;
+	--separate-errors)	shift; errorRedir=''; option;;
+	--no-git-color)		shift; isGitColor=; option;;
+	--no-color|--color=*)	colorArg=("$1"); shift; option;;
+	--color)		colorArg=("$1" "$2"); shift; shift; parameter;;
+	--repeat)		shift; isRepeat=t; option;;
+	--)			shift; endOfOptionsAndParameters
+				[ "$isDoneWorkingCopies" ] \
+				    && break \
+				    || isDoneWorkingCopies=t
+				;;
+	-*)			noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)			endOfOptionsAndParameters
+				if [ "$isDoneWorkingCopies" ]; then
 				    break
 				else
 				    wcArgs+=("$1"); shift

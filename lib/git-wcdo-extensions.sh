@@ -362,25 +362,6 @@ parseCommand()
 	case "$1" in
 	    --help|-h|-\?)  shift; printExtendedUsage "$0"; exit 0;;
 
-	    --command|-c)
-			    wcdoCommandArgs+=("$1" "$2"); shift; shift;;
-	    -+([iqs]))
-			    wcdoArgs+=("$1"); shift;;
-	    --@(no-pager|no-header|only-@(successful|failing)-@(dirs|headers)|branch-name|interactive|separate-errors|no-git-color|no-color|color=*|abort-on-failure|single-success|status-99-is-noop|skip-files|skip-foreign|repeat))
-			    wcdoArgs+=("$1"); shift;;
-	    -[PX])
-			    wcdoArgs+=("$1" "$2"); shift; shift;;
-	    --@(abort-on|color|progress|foreign-command|predicate-command|subdo-command-name))
-			    wcdoArgs+=("$1" "$2"); shift; shift;;
-	    --predicate-exec)
-			    wcdoArgs+=("$1"); shift
-			    while [ $# -gt 0 -a "$1" != "${GIT_WCDO_EXEC_END-;}" ]
-			    do
-				wcdoArgs+=("$1"); shift
-			    done
-			    wcdoArgs+=("$1"); shift
-			    ;;
-
 	    --untracked)    shift; wcdoArgs+=(--predicate-command 'git untracked');;
 	    --dirty)	    shift; wcdoArgs+=(--predicate-command 'git-dirty --quiet');;
 	    --stageable)    shift; wcdoArgs+=(--predicate-command 'git-stageable');;
@@ -442,6 +423,15 @@ parseCommand()
 			    else
 				wcdoArgs+=("$1"); shift
 				break
+			    fi
+			    ;;
+	    -*)		    if argCount=$("${GIT_WCDOEXTENSIONS_CORE:-$GIT_WCDOEXTENSIONS_WRAPPEE}" --understands "$@"); then
+				wcdoArgs+=("${@:1:argCount}")
+				shift $argCount
+			    elif [ $? -eq 2 ]; then
+				exit 2
+			    else
+				{ echo "ERROR: Unknown option \"$1\"!"; echo; printExtendedUsage "$0"; } >&2; exit 2
 			    fi
 			    ;;
 	    *)		    if [ "$GIT_WCDOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND" ]; then

@@ -86,6 +86,26 @@ Supports the following special commands and options:
 			    that fall into the logged range.
 			    [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
+    [branch-range] br-lifetimes* [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
+			    One-line lifetime, number of commits, commit range,
+			    author, date, tags and commit summary of merged
+			    branches in
+			    $what [that happened in
+			    the logged range]. [branch-range] is td, year, etc.
+			    * stands for any filter (mine, team, ...)
+    [branch-range] br-lifetimesbyeach [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>]
+			    One-line lifetime, number of commits, commit range,
+			    author, date, tags and commit summary of merged
+			    branches for each user in
+			    $what [that happened in
+			    the logged range]. [branch-range] is td, year, etc.
+    [branch-range] br-lifetimes*over{time,weeks,months,years} [BRLIFETIMES-OPTIONS ...] [<log-options>] [<revision-range>]
+			    One-line lifetime, number of commits, commit range,
+			    author, date, tags and commit summary of merged
+			    branches staggered for date ranges in
+			    $what [that happened in
+			    the logged range]. [branch-range] is td, year, etc.
+			    * stands for any filter (mine, team, ...)
     [branch-range] logs-msgstat* [LOGMSGSTAT-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
 			    One-line statistics about the size of commit
 			    messages (excluding trailers and quoted parts) in
@@ -304,6 +324,18 @@ parseCommand()
 		logonlyCommand="turmoil${1#turmoilall}"; shift
 		logonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
 		;;
+	    br-lifetimesbyeach)
+		shift
+		byEachCommandExtension GIT_BRLIFETIMESBYEACH git-brlifetimesbyeach br-lifetimes "$@"
+		;;
+	    br-lifetimes*over*)
+		brLifetimesCommand="git-wrapper br${1#br-}"; shift
+		overtimeCommandExtension GIT_BRLIFETIMESOVERTIME "$brLifetimesCommand" br-lifetimes "$@"
+		;;
+	    br-lifetimes*)
+		brLifetimesCommand="brlifetimes${1#br-lifetimes}"; shift
+		logonlyStdinExtension git-brlifetimes "$brLifetimesCommand" "$@"
+		;;
 	    logs-msgstatbyeach)
 		shift
 		byEachCommandExtension GIT_LOGMSGSTATBYEACH git-logmsgstatbyeach logs-msgstat "$@"
@@ -375,6 +407,21 @@ parseCommand()
 			turmoilall*)
 			    logonlyCommand="$1 turmoil${2#turmoilall}"; shift; shift
 			    logonlyStdinExtension git-turmoil "$logonlyCommand" "$@"
+			    set --
+			    ;;
+			br-lifetimesbyeach)
+			    brLifetimesSynthesizedCommand="$1 br-lifetimes"; shift; shift
+			    byEachCommandExtension GIT_BRLIFETIMESBYEACH git-brlifetimesbyeach "$brLifetimesSynthesizedCommand" "$@"
+			    ;;
+			br-lifetimes*over*)
+			    brLifetimesCommand="git-wrapper br${2#br-}"
+			    brLifetimesSynthesizedCommand="$1 br-lifetimes"
+			    shift; shift
+			    overtimeCommandExtension GIT_BRLIFETIMESOVERTIME "$brLifetimesCommand" "$brLifetimesSynthesizedCommand" "$@"
+			    ;;
+			br-lifetimes*)
+			    brLifetimesCommand="$1 brlifetimes${2#br-lifetimes}"; shift; shift
+			    logonlyStdinExtension git-brlifetimes "$brLifetimesCommand" "$@"
 			    set --
 			    ;;
 			logs-msgstatbyeach)

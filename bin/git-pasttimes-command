@@ -78,6 +78,7 @@ typeset -a colorArg=()
 typeset -a args=()
 startDate=
 endDate=
+isCountedAppend=
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -106,8 +107,33 @@ do
 	--until)	shift; startDate="${1?}"; shift;;
 	--until=*)	startDate="${1#--until=}"; shift;;
 
-	--)			break;;
-	*)			args+=("$1"); shift;;
+	--)		break;;
+	+[1-9])		isCountedAppend=t;&
+	-[1-9])		typeset countedArgNum=${1#[+-]}
+			typeset countedArgNum=${1#-}
+			typeset -a countedArgs=("${@:2:${countedArgNum}}")
+			set -- "${@:$((2 + countedArgNum))}"
+
+			executor()
+			{
+			    typeset -a appendedArgs=()
+			    for arg in "${countedArgs[@]}"
+			    do
+				if [ "$arg" = 'PASTTIMES' ]; then
+				    appendedArgs+=("${rangeArgs[@]}")
+				else
+				    appendedArgs+=("$arg")
+				fi
+			    done
+
+			    if [ "$isCountedAppend" ]; then
+				git-wrapper "$@" "${appendedArgs[@]}"
+			    else
+				git-wrapper "${appendedArgs[@]}" "$@"
+			    fi
+			}
+			;;
+	*)		args+=("$1"); shift;;
     esac
 done
 # With piping into withHeader / pager, we need to explicitly enable color for
@@ -121,42 +147,14 @@ else
     gitColorArg=()
 fi
 set -- "${args[@]}" "$@"
-if [ $# -eq 0 ]; then
+if [ ${#countedArgs[@]} -eq 0 -a $# -eq 0 ]; then
     echo 'ERROR: No GIT-COMMAND passed.'
     echo
     printUsage "$0"
     exit 2
 fi >&2
 
-isCountedAppend=
 case "$1" in
-    +[1-9])
-	isCountedAppend=t;&
-    -[1-9])
-	typeset countedArgNum=${1#[+-]}
-	typeset countedArgNum=${1#-}
-	typeset -a countedArgs=("${@:2:${countedArgNum}}")
-	set -- "${@:$((2 + countedArgNum))}"
-
-	executor()
-	{
-	    typeset -a appendedArgs=()
-	    for arg in "${countedArgs[@]}"
-	    do
-		if [ "$arg" = 'PASTTIMES' ]; then
-		    appendedArgs+=("${rangeArgs[@]}")
-		else
-		    appendedArgs+=("$arg")
-		fi
-	    done
-
-	    if [ "$isCountedAppend" ]; then
-		git-wrapper "$@" "${appendedArgs[@]}"
-	    else
-		git-wrapper "${appendedArgs[@]}" "$@"
-	    fi
-	}
-	;;
     --keep-position)
 	shift
 	countedArgs=("$@"); set --
@@ -176,11 +174,13 @@ case "$1" in
 	    git-wrapper "${appendedArgs[@]}" "$@"
 	}
 	;;
-    *)	countedArgs=("$@"); set --
-	executor()
-	{
-	    git-wrapper "${countedArgs[@]}" "$@" "${rangeArgs[@]}"
-	}
+    *)	if [ ${#countedArgs[@]} -eq 0 ]; then
+	    countedArgs=("$@"); set --
+	    executor()
+	    {
+		git-wrapper "${countedArgs[@]}" "$@" "${rangeArgs[@]}"
+	    }
+	fi
 	;;
 esac
 

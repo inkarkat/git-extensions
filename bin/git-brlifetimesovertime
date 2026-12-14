@@ -46,6 +46,9 @@ done
 if [ "$isSummary" ] && [ ${#pasttimesCommandHeaderArgs[@]} -eq 0 ]; then
     pasttimesCommandHeaderArgs=(--prefixed)
     [ "$isRaw" ] || pasttimesCommandHeaderArgs+=(--tabular)
+elif [ ! "$isSummary" ]; then
+    # Don't inline a single lifetime in a date range; this breaks the layout.
+    export HEADER_ALWAYS_NEWLINE=t
 fi
 
 typeset -a brlifetimesCommand=(brlifetimes)
@@ -83,7 +86,7 @@ brlifetimesovertime()
     GIT_BRLIFETIMES_EXIT_STATUS_NO_MERGES=0 \
     GIT_PASTTIMESCOMMAND_PREFIX_SEPARATOR=$'\t' \
     STATISTICS_SEP=$'\t' \
-	git-pasttimes-command "${pasttimesCommandHeaderArgs[@]}" "${pasttimesCommandArgs[@]}" --keep-position \
+	git-pasttimes-command "${pasttimesCommandHeaderArgs[@]}" "${pasttimesCommandArgs[@]}" -$((${#brlifetimesCommand[@]} + 1)) \
 	    "${brlifetimesCommand[@]}" PASTTIMES "${brlifetimesArgs[@]}" "$@"
 }
 

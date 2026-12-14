@@ -4,7 +4,7 @@ shopt -qs extglob
 
 printShortUsage()
 {
-    local commonArguments='[--committed] [--authors|--files [--diff-filter=[(A|C|D|M|R|T|U|X|B)...[*]] [--[no-]renames] [-M<n>|--find-renames[=<n>]] [-C<n>|--find-copies[=<n>]|--find-copies-harder]]|--files-added|--files-deleted|--turmoil|--turmoil-edstat]'
+    local commonArguments='[--committed] [--authors|--files [--diff-filter=[(A|C|D|M|R|T|U|X|B)...[*]] [--[no-]renames] [-M<n>|--find-renames[=<n>]] [-C<n>|--find-copies[=<n>]|--find-copies-harder]]|--files-added|--files-deleted|(--turmoil [--edstat])]'
     local distributionCommonArguments='[--color=(always|auto|never)|--no-color] [--as colorbox-calendar|green-[large-]calendar|...]'
     local distributionOverAutorangeArguments='[--no-footer|--final-footer-only|footer-only-on-change|--footer-every N] [--force-legends] [--bucket-legend] [--over day|month|year|year-weekly|--weekly]'
     local distributionAutolinearArguments='-l|--linear [-w|--width W] [--no-today-base-date|--base-date today|"YYYY MM DD"] [--no-start-date] [--no-end-date] [--days-per-slot N|--slots-per-day N] [--reversed]'
@@ -49,7 +49,7 @@ HELPDESCRIPTION
     --turmoil		Consider the impact of changes (i.e. total number of
 			modified files, as well as number of added and deleted
 			lines) instead of solely the number of commits.
-    --turmoil-edstat	Consider the impact of changes through edit distance (at
+    --edstat		Consider the impact of changes through edit distance (at
 			character granularity), i.e. characters added and
 			removed between commits, instead of solely the number of
 			commits.
@@ -94,7 +94,7 @@ typeset -a distributionReversedArg=()
 typeset -a distributionMinArg=(--min 0)
 typeset -a gitArgs=()
 userFormatPrefix='%a'	# Default to author dates.
-statArg=
+statArg='--shortstat'
 turmoilFormatPrefix=
 while [ $# -ne 0 ]
 do
@@ -130,15 +130,11 @@ do
 			shift; setSourceLogCommandForForPerDayCounts logFileCounts; gitArgs+=(--diff-filter=D);;
 	--turmoil)	shift
 			sourceLogCommand=(logTurmoil)
-			statArg='--shortstat'
 			distributionArgs+=(--field-separator '[[:space:],]' --count-field 8 --default-count 1)
 			;;
-	--turmoil-edstat)
-			shift
-			sourceLogCommand=(logTurmoil)
+	--edstat)	shift
 			statArg='--edstat'
-			distributionArgs+=(--field-separator '[[:space:],]' --count-field 8 --default-count 1)
-			turmoilFormatPrefix=$'%H\n'
+			turmoilFormatPrefix=$'%H\n' # XXX: The source log needs to include the commit ID (on a separate line) so that the edstat can be calculated.
 			;;
 	--)		gitArgs+=("$1"); shift; break;;
 	*)		gitArgs+=("$1"); shift;;

@@ -95,6 +95,7 @@ typeset -a distributionMinArg=(--min 0)
 typeset -a gitArgs=()
 userFormatPrefix='%a'	# Default to author dates.
 statArg='--shortstat'
+additionalDistributionFieldSeparatorCharacter=
 turmoilFormatPrefix=
 while [ $# -ne 0 ]
 do
@@ -130,7 +131,8 @@ do
 			shift; setSourceLogCommandForForPerDayCounts logFileCounts; gitArgs+=(--diff-filter=D);;
 	--turmoil)	shift
 			sourceLogCommand=(logTurmoil)
-			distributionArgs+=(--field-separator '[[:space:],]' --count-field 8 --default-count 1)
+			additionalDistributionFieldSeparatorCharacter=' ,'   # Add space and comma to extract the turmoil from "Turmoil 114,  1 file changed, 8 insertions(+), 6 deletions(-)"
+			distributionArgs+=(--count-field 8 --default-count 1)
 			;;
 	--edstat)	shift
 			statArg='--edstat'
@@ -209,6 +211,7 @@ printGraphFromInput()
 printGraph()
 {
     $distributionCommand \
+	--field-separator "["$'\t'"${additionalDistributionFieldSeparatorCharacter}]" \
 	--year-field 2 \
 	--month-field 3 \
 	--day-field 4 \

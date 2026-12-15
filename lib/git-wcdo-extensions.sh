@@ -348,6 +348,7 @@ typeset -a wcdoArgs=()
 typeset -a wcdoCommandArgs=()
 let dashdashCnt=0
 typeset -a dashdashArgs=()  # Including any -- (as executeCommand() needs to pass authentic arguments along).
+typeset -a customArgs=()
 typeset -a unknownOptions=()   # Non-wcdo options after -- ARGS ... --; these must be handled by the client; executeCommand() ignores them.
 typeset -a args=()
 typeset -a accumulationCommand=()
@@ -425,7 +426,14 @@ parseCommand()
 				break
 			    fi
 			    ;;
-	    -*)		    if argCount=$("${GIT_WCDOEXTENSIONS_CORE:-$GIT_WCDOEXTENSIONS_WRAPPEE}" --understands "$@"); then
+	    -*)		    if type -t -- wcdoParseCustom >/dev/null \
+				&& argCount=$(wcdoParseCustom --understands "$@")
+			    then
+				customArgs+=("${@:1:argCount}")
+				shift $argCount
+			    elif [ $? -eq 2 ]; then
+				exit 2
+			    elif argCount=$("${GIT_WCDOEXTENSIONS_CORE:-$GIT_WCDOEXTENSIONS_WRAPPEE}" --understands "$@"); then
 				wcdoArgs+=("${@:1:argCount}")
 				shift $argCount
 			    elif [ $? -eq 2 ]; then

@@ -1,6 +1,8 @@
 #!/bin/bash
 set -o pipefail
 
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
 : ${GIT_COMMITKEYWORDTALLY_KEYWORD_FILE:=~/.vim/entries/vcsmessage/keywords.txt}
 
 keywordExpr="$(
@@ -41,6 +43,8 @@ HELPDESCRIPTION
     --percentage-threshold N
 			Only report counts and percentages if the percentage is
 			at least N%; i.e. omit infrequent keywords.
+			By default, the long tail is truncated. To see all
+			keywords, use --percentage-threshold 0.
     --against-total-commits|-N N
 			Calculate percentages against N instead of them being
 			relative to all commits with keywords.
@@ -69,6 +73,7 @@ typeset -a extractMatchesPercentageArgs=(--name-percentages tally-)
 typeset -a extractMatchesTotalArgs=()
 matcher=match-count
 reportOrder=count-desc
+typeset -a truncater=(truncateLongTail --field-separator $'\t' 1)
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -77,11 +82,11 @@ do
 			shift;;
 	--color)	shift; shift;;
 	--scopes|-s)	shift; extractorArgs=("${scopeExtractorArgs[@]}");;
-	--bare)		shift; matcher=matches; reportOrder=match-asc;;
+	--bare)		shift; matcher=matches; reportOrder=match-asc; truncater=();;
 	--no-percentages)
 			shift; extractMatchesPercentageArgs=();;
 	--percentage-threshold)
-			shift; extractMatchesArgs+=("--name-percentage-threshold" "${1:?}"); shift;;
+			shift; extractMatchesArgs+=("--name-percentage-threshold" "${1:?}"); shift; truncater=();;
 	--against-total-commits|-N)
 			shift; extractMatchesTotalArgs=(--percentage-total tally- "${1:?}"); shift;;
 	--)		shift; break;;
@@ -90,7 +95,17 @@ do
     esac
 done
 
-EXTRACTMATCHES_CONCATENATED_PREFIX='' EXTRACTMATCHES_CONCATENATED_SEPARATOR=$'\n' \
-EXTRACTMATCHES_COUNT_BEFORE_TEXT=t EXTRACTMATCHES_COUNT_PREFIX='' EXTRACTMATCHES_COUNT_SUFFIX=$'\t' EXTRACTMATCHES_NAME_PERCENTAGES_TEMPLATE=$'\\1\t\\2%' \
-    exec extractMatches --to concatenated --report-order "$reportOrder" --summary-only \
-	"${extractMatchesArgs[@]}" "${extractMatchesTotalArgs[@]}" "${extractMatchesPercentageArgs[@]}" "${extractorArgs[@]/#--MATCHER/--$matcher}" "$@"
+typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
+
+extractKeywords()
+{
+    EXTRACTMATCHES_CONCATENATED_PREFIX='' EXTRACTMATCHES_CONCATENATED_SEPARATOR=$'\n' \
+    EXTRACTMATCHES_COUNT_BEFORE_TEXT=t EXTRACTMATCHES_COUNT_PREFIX='' EXTRACTMATCHES_COUNT_SUFFIX=$'\t' EXTRACTMATCHES_NAME_PERCENTAGES_TEMPLATE=$'\\1\t\\2%' \
+	extractMatches --to concatenated --report-order "$reportOrder" --summary-only \
+	    "${extractMatchesArgs[@]}" "${extractMatchesTotalArgs[@]}" "${extractMatchesPercentageArgs[@]}" "${extractorArgs[@]/#--MATCHER/--$matcher}" "$@"
+}
+
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
+eval 'extractKeywords "$@"' \
+     "${truncater:+|}" '"${truncater[@]}"' \
+    "${pager:+|}" '"${pager[@]}"'

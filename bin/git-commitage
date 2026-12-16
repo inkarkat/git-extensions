@@ -26,6 +26,9 @@ printUsage()
     wrappedDatediff --print-usage >&2
 }
 
+[ -t 1 ] \
+    && typeset colorArg=(--color=always) \
+    || typeset -a colorArg=(--no-color)
 typeset -a datediffArgs=()
 typeset -a datediffOutputArgs=()
 formatAddendum=
@@ -36,8 +39,12 @@ while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	wrappedDatediff "$@";;
+	--color=auto)	shift;;
+	--no-color|--color=*)
+			colorArg=("$1"); shift;;
+	--color)	[ "$2" = auto ] || colorArg=("$1" "$2"); shift; shift;;
 	--with-revision|-v)
-			shift; formatAddendum=$'\t%h\t%s';;
+			shift; formatAddendum=$'\t%C(cyan)%h%Creset\t%s';;
 
 	--log-only)	shift; action=logDates;;
 	--stdin)	shift; action=tallyDates;;
@@ -70,7 +77,7 @@ done
 
 logDates()
 {
-    git "${gitCommand[@]}" --pretty="tformat:@%ct${formatAddendum}" "${revisions[@]}" "${logArgs[@]}" "$@" \
+    git "${gitCommand[@]}" --pretty="tformat:@%ct${formatAddendum}" "${colorArg[@]}" "${revisions[@]}" "${logArgs[@]}" "$@" \
 	|| exit 4
 }
 

@@ -244,12 +244,6 @@ getFromLog()
 	    fi
 	fi
 	if [ "${sources[trailers]}" ]; then
-	    case "$sourceFormat" in
-		NAME)		local extractor='\2';;
-		EMAIL)		local extractor='\3';;
-		NAME_AND_EMAIL)	local extractor='\1';;
-		*)		printf >&2 'ASSERT: Unhandled sourceFormat: %s\n' "$sourceFormat"; exit 3;;
-	    esac
 	    if [ -n "$GIT_WHOIS_SOURCE_COMMAND" ]; then
 		runSource \
 		    | sed -e 's/\x0d$//' \
@@ -257,8 +251,19 @@ getFromLog()
 	    else
 		sourceCommand=logtrailers runSource
 	    fi \
-		| sed -n -e 's#^[^:]\+:[[:space:]]*\(\(.*[^[:space:]]\) \+<\([^ ]\+@[^ ]\+\)>\)[[:space:]]*$#'"${extractor}#p"
+		| extractTrailers
 	fi
+    }
+    # shellcheck disable=SC2329
+    extractTrailers()
+    {
+	case "$sourceFormat" in
+	    NAME)	    local extractor='\2';;
+	    EMAIL)	    local extractor='\3';;
+	    NAME_AND_EMAIL) local extractor='\1';;
+	    *)		    printf >&2 'ASSERT: Unhandled sourceFormat: %s\n' "$sourceFormat"; exit 3;;
+	esac
+	sed -n -e 's#^[^:]\+:[[:space:]]*\(\(.*[^[:space:]]\) \+<\([^ ]\+@[^ ]\+\)>\)[[:space:]]*$#'"${extractor}#p"
     }
 
     eval 'runSources "$@"' \

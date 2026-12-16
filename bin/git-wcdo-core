@@ -152,7 +152,7 @@ isInteractive=
 errorRedir='2>&1'
 isGitColor=t
 typeset -a colorArg=(${GIT_WCDO_COLOR:+--color} ${GIT_WCDO_COLOR})
-isDoneWorkingCopies=
+let dashdashCnt=0
 typeset -a wcArgs=()
 isRepeat=
 option() { :; }
@@ -233,13 +233,35 @@ do
 	--color)		colorArg=("$1" "$2"); shift; shift; parameter;;
 	--repeat)		shift; isRepeat=t; option;;
 	--)			shift; endOfOptionsAndParameters
-				[ "$isDoneWorkingCopies" ] \
-				    && break \
-				    || isDoneWorkingCopies=t
+				let dashdashCnt+=1
+				case $dashdashCnt in
+				    1)	if [ ${#wcArgs[@]} -eq 0 ]; then
+					    # -- ARGS
+					    :
+					else
+					    # ARGS ... --
+					    case "$1" in
+						--) shift; break;;  # XXX: ARGS ... -- --
+						-*) ;;
+						*)  break;;
+					    esac
+					    dashdashCnt=2
+					fi
+					;;
+				    2)	# -- ARGS ... --
+					case "$1" in
+					    --) shift; break;;  # XXX: ARGS ... -- --
+					    -*) ;;
+					    *)  break;;
+					esac
+					;;
+				    *)	break;;
+				esac
 				;;
 	-*)			noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
 	*)			endOfOptionsAndParameters
-				if [ "$isDoneWorkingCopies" ]; then
+				if [ $dashdashCnt -ge 2 ]; then
+				    # Already saw -- ARGS ... --
 				    break
 				else
 				    wcArgs+=("$1"); shift

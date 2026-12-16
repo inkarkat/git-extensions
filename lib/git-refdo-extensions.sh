@@ -184,7 +184,7 @@ commitTalliesExtension()
     done
     refdoArgs+=(--no-header --no-git-color --separate-errors)
     args=(${logCommand}${filterSuffix} "${GIT_REFDO_REVISION_MARKER:-{\}}" "${logArgs[@]}")
-    accumulationCommand=("$tallyCommand" "${commitKeywordTallyArgs[@]}")
+    accumulationCommand=("$tallyCommand" --stdin "${commitKeywordTallyArgs[@]}")
 }
 
 byEachCommandExtension()

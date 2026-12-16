@@ -304,7 +304,7 @@ commitTalliesExtension()
     done
     wcdoArgs+=(--no-header --skip-files --no-git-color --separate-errors)
     args=(${logCommand}${filterSuffix} "${logArgs[@]}")
-    accumulationCommand=("$tallyCommand" "${commitKeywordTallyArgs[@]}")
+    accumulationCommand=("$tallyCommand" --stdin "${commitKeywordTallyArgs[@]}")
 }
 
 byEachCommandExtension()

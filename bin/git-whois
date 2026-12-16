@@ -251,7 +251,8 @@ getFromLog()
 	    else
 		sourceCommand=logtrailers runSource
 	    fi \
-		| extractTrailers
+		| eval extractTrailers \
+		"${*:+|}filterTrailers \"\$@\""
 	fi
     }
     # shellcheck disable=SC2329
@@ -264,6 +265,12 @@ getFromLog()
 	    *)		    printf >&2 'ASSERT: Unhandled sourceFormat: %s\n' "$sourceFormat"; exit 3;;
 	esac
 	sed -n -e 's#^[^:]\+:[[:space:]]*\(\(.*[^[:space:]]\) \+<\([^ ]\+@[^ ]\+\)>\)[[:space:]]*$#'"${extractor}#p"
+    }
+    # shellcheck disable=SC2329
+    filterTrailers()
+    {
+	# AUTHOR-PATTERN is an unanchored basic regular expression.
+	grep --basic-regexp "${@/#/--regexp=}"
     }
 
     eval 'runSources "$@"' \

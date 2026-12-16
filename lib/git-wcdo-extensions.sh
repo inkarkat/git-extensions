@@ -445,11 +445,10 @@ parseCommand()
 	    *)		    if [ "$GIT_WCDOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND" ]; then
 				if [ $dashdashCnt -ge 2 ]; then
 				    # Already saw -- ARGS ... --
-				    if [ "${1:0:1}" = '-' ]; then
-					unknownOptions+=("$1"); shift
-				    else
-					break
-				    fi
+				    case "$1" in
+					-*) unknownOptions+=("$1"); shift;;
+					*)  break;;
+				    esac
 				else
 				    dashdashArgs+=("$1"); shift
 				fi

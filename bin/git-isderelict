@@ -57,10 +57,7 @@ isDerelict()
 	HUB='' git-wrapper fetch "$remote"
     fi
 
-    typeset -a remoteBranches=(); readarray -t remoteBranches < <(git-rbr "$remote")
-    [ ${#remoteBranches[@]} -gt 0 ] || return 99
-
-    if git-commitage --older "$GIT_DERELICT_AGE" "${remoteBranches[@]}"; then
+    if git-reporefdo --unique --no-header --remote "$remote" commitages --older "$GIT_DERELICT_AGE"; then
 	$preAction \
 	    && $action
     else
@@ -78,7 +75,8 @@ getDerelictRepoName()
 
 list()
 {
-    git-commitage --with-revision --color=always --output best-unit "${remoteBranches[@]}"
+    printf "The last commit of all of %s's branches is older than %s. Most recent commit in %s:\\n" "$remote" "$GIT_DERELICT_AGE" "$(rgh --remote "$remote" --print-repo)"
+    git-repomostrecentcommit --remote "$remote" --color=always
 }
 
 offerRename()
@@ -86,7 +84,7 @@ offerRename()
     list
     local derelictRepoName; derelictRepoName="$(getDerelictRepoName)" || return 3
     local choice; choice="$(userchoiceFromList \
-	--keep-prompt --introduction "The last commit of all of ${remote}'s branches is older than $GIT_DERELICT_AGE." --no-cancel --ignore-case \
+	--keep-prompt --no-cancel --ignore-case \
 	-- "[R]ename ${remote} to ${derelictRepoName}" "[D]elete ${remote}" '[K]eep'
     )" || return $?
     action="${choice,,}"

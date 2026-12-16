@@ -1,7 +1,8 @@
 #!/bin/bash source-this-script
 shopt -qs extglob
 
-: ${GIT_REFDOEXTENSIONS_WRAPPEE:?}
+: ${GIT_REFDOEXTENSIONS_WRAPPEE:?}   # The command that uses the extensions.
+# GIT_REFDOEXTENSIONS_CORE   # The core command that is being wrapped and will finally execute. Defaults to $GIT_REFDOEXTENSIONS_WRAPPEE.
 : ${GIT_REFDO_WHAT:=revisions}
 
 printExtendedUsage()
@@ -244,7 +245,7 @@ parseCommand()
 	    --wrapper-exec) isWrapper=t;;&
 	    --command|-c)   isWrapper=;;&
 	    --exec)	    isWrapper=;;&
-	    -*)		    if argCount=$(GIT_REFDO_IS_WRAPPER=$isWrapper "$GIT_REFDOEXTENSIONS_WRAPPEE" --understands "$@"); then
+	    -*)		    if argCount=$(GIT_REFDO_IS_WRAPPER=$isWrapper "${GIT_REFDOEXTENSIONS_CORE:-$GIT_REFDOEXTENSIONS_WRAPPEE}" --understands "$@"); then
 				refdoArgs+=("${@:1:argCount}")
 				shift $argCount
 			    elif [ $? -eq 2 ]; then
@@ -453,8 +454,8 @@ parseCommand()
 executeCommand()
 {
     if [ ${#accumulationCommand[@]} -eq 0 ]; then
-	exec "$GIT_REFDOEXTENSIONS_WRAPPEE" "${refdoArgs[@]}" "${args[@]}"
+	exec "${GIT_REFDOEXTENSIONS_CORE:-$GIT_REFDOEXTENSIONS_WRAPPEE}" "${refdoArgs[@]}" "${args[@]}"
     else
-	"$GIT_REFDOEXTENSIONS_WRAPPEE" "${refdoArgs[@]}" "${args[@]}" | "${accumulationCommand[@]}"
+	"${GIT_REFDOEXTENSIONS_CORE:-$GIT_REFDOEXTENSIONS_WRAPPEE}" "${refdoArgs[@]}" "${args[@]}" | "${accumulationCommand[@]}"
     fi
 }

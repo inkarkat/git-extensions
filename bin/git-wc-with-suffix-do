@@ -1,5 +1,5 @@
 #!/bin/bash
-shopt -qs extglob
+shopt -qs extglob nullglob
 
 readonly scriptDir="$([ "${BASH_SOURCE[0]}" ] && dirname -- "${BASH_SOURCE[0]}" || exit 3)"
 [ -d "$scriptDir" ] || { echo >&2 'ERROR: Cannot determine script directory!'; exit 3; }
@@ -8,7 +8,7 @@ readonly libDir="${projectDir}/lib"
 
 hasProgressNotification=; type -t progressNotification >/dev/null && hasProgressNotification=t
 
-${DEBUG:+dump-args --on-debug --module verbose -- "$@"}
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
 
 printUsage()
 {
@@ -35,35 +35,36 @@ case "$1" in
     --help|-h|-\?)	shift; printUsage "$0"; exit 0;;
 esac
 
-suffix=
 isWorktrees=
+suffix=
 isQuiet=
 isIgnoreNonexisting=
-typeset -a wcs=()
-parseCustomInto()
+option() { :; }
+parameter() { :; }
+parameterToSep() { :; }
+argCount() { :; }
+endOfOptionsAndParameters() { :; }
+noUnderstand() { :; }
+wcdoParseCustom()
 {
-    local intoVarName="${1?}"; shift
-    # git-wcdo-extensions doesn't understand our custom options, so they are
-    # intermingled with the wcs (if passed before them) or in the unknown arguments
-    # (if after the dashdash arguments); we need to separate them on our own.
     while [ $# -ne 0 ]
     do
 	case "$1" in
-	    --worktrees)
-			shift; isWorktrees=t;;
-	    --suffix)	shift; suffix="$1"; shift;;
-	    --quiet|-q)	shift; isQuiet=t;;
+	    --understands)  shift
+			    option() { printf 1; exit 0; }
+			    parameter() { printf 2; exit 0; }
+			    parameterToSep() { argCount "$@"; }
+			    argCount() { local argCount="${1:?}"; printf $argCount; exit 0; }
+			    endOfOptionsAndParameters() { exit 99; }
+			    noUnderstand() { exit 1; }
+			    ;;
+	    --worktrees)    shift; isWorktrees=t; option;;
+	    --suffix)	    shift; suffix="${1?}"; shift; parameter;;
+	    --quiet|-q)	    shift; isQuiet=t; option;;
 	    --ignore-nonexisting)
-			shift; isIgnoreNonexisting=t;;
-	    --)		shift;;	# We'll append -- to wcWithSuffixes later.
-	    *)		if [ -n "$intoVarName" ]; then
-			    eval "${intoVarName}+=(\"\$1\")"
-			else
-			    printf >&2 'ERROR: Unknown option: "%s"!\n' "$1"
-			    exit 2
-			fi
-			shift
-			;;
+			    shift; isIgnoreNonexisting=t; option;;
+	    -*)		    noUnderstand; shift;;
+	    *)		    endOfOptionsAndParameters; break;;
 	esac
     done
 }
@@ -72,24 +73,30 @@ parseCustomInto()
 # more, and allows us to handle the options added by the extension (like
 # --dirty), too.
 GIT_WCDOEXTENSIONS_WRAPPEE=git-wc-with-suffix-do
+GIT_WCDOEXTENSIONS_CORE=git-wcdo-core
 GIT_WCDOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND=t
 : ${GIT_WCDOEXTENSIONS_WHAT:=working copies}
 source "${libDir}/git-wcdo-extensions.sh" || exit 3
 
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
 parseCommand "$@"
-if [ "${wcdoArgs[*]:(-1)}" = -- ]; then
-    # Remove a trailing --; we'll separately delimit any SIMPLECOMMAND in "${args[@]}".
-    wcdoArgs=("${wcdoArgs[@]:(-1)}")
-fi
-parseCustomInto wcs "${dashdashArgs[@]}"
-parseCustomInto '' "${unknownOptions[@]}"
 
-${DEBUG:+dump-args --on-debug -- "$GIT_WCDOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${wcs[@]}" -- "${args[@]}"}
+# Remove leading and trailing dashes - we'll add them again later.
+[ "${dashdashArgs[0]}" = -- ] \
+    && dashdashArgs=("${dashdashArgs[@]:1}")
+[ "${dashdashArgs[-1]}" = -- ] \
+    && dashdashArgs=("${dashdashArgs[@]:0:$((${#dashdashArgs[@]}-1))}")
+
+wcdoParseCustom "${customArgs[@]}"
+
+${DEBUG:+dump-args --on-debug -- "$GIT_WCDOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" -- "${args[@]}"}
 ${DEBUG:+dump-args --on-debug --module verbose -a wcdoCommandArgs -- "${wcdoCommandArgs[@]}"}
 ${DEBUG:+dump-args --on-debug --module verbose -a wcdoArgs -- "${wcdoArgs[@]}"}
-${DEBUG:+dump-args --on-debug --module verbose -a wcs -- "${wcs[@]}"}
+${DEBUG:+dump-args --on-debug --module verbose -a dashdashArgs -- "${dashdashArgs[@]}"}
+${DEBUG:+dump-args --on-debug --module verbose -a customArgs -- "${customArgs[@]}"}
 ${DEBUG:+dump-args --on-debug --module verbose -a args -- "${args[@]}"}
 
+typeset -a wcs=("${dashdashArgs[@]}")
 if [ "$isWorktrees" ]; then
     if [ "$suffix" ]; then
 	echo "ERROR: Cannot combine --suffix and --worktrees."
@@ -98,12 +105,11 @@ if [ "$isWorktrees" ]; then
 	exit 2
     fi >&2
 
-    typeset -a collectDirnames=()
-    for d in "${wcs[@]}"
+    wcs=()
+    for d in "${dashdashArgs[@]}"
     do
-	collectDirnames+=("$d"*)
+	wcs+=("$d"*/)
     done
-    wcs=("${collectDirnames[@]}")
 fi
 if [ ${#wcs[@]} -eq 0 ]; then
     if [ ! "$isQuiet" ]; then
@@ -117,7 +123,7 @@ fi >&2
 typeset -a wcWithSuffixes=()
 for dir in "${wcs[@]}"
 do
-    [ "$suffix" -a -d "${dir}${suffix}" ] && dir+="$suffix"
+    [ -n "$suffix" -a -d "${dir}${suffix}" ] && dir+="$suffix"
     if ! [ -d "$dir" ]; then
 	[ "$isIgnoreNonexisting" ] || [ "$isQuiet" ] || printf >&2 'Warning: No working copy %s found, skipping.\n' "$dir"
 	continue
@@ -129,5 +135,4 @@ done
 dashdashArgs=("${wcWithSuffixes[@]}" --)    # executeCommand() takes dashdashArgs as the working copies.
 GIT_WCDO_STORE_SUBCOMMAND='wc-with-suffix' \
 GIT_WCDO_STORE_SUBJECT="${GIT_WCDO_STORE_SUBJECT-$(pathAsFilename --as-is --encode -- "${wcWithSuffixes[0]}")-${#wcWithSuffixes[@]}}" \
-GIT_WCDOEXTENSIONS_WRAPPEE=git-wcdo-core \
-    executeCommand  # Do not invoke git-wcdo-core directly, so that a potential accumulationCommand is applied as well.
+executeCommand  # Do not invoke git-wcdo-core directly, so that a potential accumulationCommand is applied as well.

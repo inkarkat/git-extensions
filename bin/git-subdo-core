@@ -166,16 +166,31 @@ isGitColor=t
 typeset -a colorArg=(${GIT_SUBDO_COLOR:+--color} ${GIT_SUBDO_COLOR})
 isRepeat=
 subdoCommandName='subdo'
+option() { :; }
+parameter() { :; }
+parameterToSep() { :; }
+argCount() { :; }
+endOfOptionsAndParameters() { :; }
+noUnderstand() { :; }
 while [ $# -ne 0 ]
 do
     case "$1" in
-	--help|-h|-\?)		shift; printLongUsage "$0"; exit 0;;
-	--abort-on-failure)	shift; abortComparison=-ne; abortStatus=0;;
-	--abort-on|-X)		shift; abortStatus="$1"; shift;;
-	--single-success)	shift; isSingleSuccess=t;;
-	--status-99-is-noop)	shift; isStatus99Noop=t;;
-	--predicate-command|-P)	shift; predicateCommands+="${predicateCommands:+ $GIT_SUBDO_PREDICATECOMMAND_JOINER }$1"; shift;;
-	--predicate-exec)	shift
+	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
+	--understands)	shift
+			option() { printf 1; exit 0; }
+			parameter() { printf 2; exit 0; }
+			parameterToSep() { argCount "$@"; }
+			argCount() { local argCount="${1:?}"; printf $argCount; exit 0; }
+			endOfOptionsAndParameters() { exit 99; }
+			noUnderstand() { exit 1; }
+			;;
+
+	--abort-on-failure)	shift; abortComparison=-ne; abortStatus=0; option;;
+	--abort-on|-X)		shift; abortStatus="$1"; shift; parameter;;
+	--single-success)	shift; isSingleSuccess=t; option;;
+	--status-99-is-noop)	shift; isStatus99Noop=t; option;;
+	--predicate-command|-P)	shift; predicateCommands+="${predicateCommands:+ $GIT_SUBDO_PREDICATECOMMAND_JOINER }$1"; shift; parameter;;
+	--predicate-exec)	originalArgNum=$#; shift
 				cmd=
 				while [ $# -gt 0 -a "$1" != "$GIT_SUBDO_EXEC_END" ]
 				do
@@ -189,30 +204,31 @@ do
 				fi >&2
 				shift
 				predicateCommands+="${predicateCommands:+ $GIT_SUBDO_PREDICATECOMMAND_JOINER }${cmd}"
+				argCount $((originalArgNum - $#))
 				;;
-	--not)			predicateInversionArg="$1"; shift; predicateComparison=-ne;;
-	--command|-c)		shift; commands+="${commands:+ $GIT_SUBDO_COMMAND_JOINER }$1"; shift;;
-	--recursive)		shift; submoduleRecurseArg=(--recursive);;
-	--no-pager)		shift; pager=();;
-	--no-header)		shift; useWithHeader=;;
+	--not)			predicateInversionArg="$1"; shift; predicateComparison=-ne; option;;
+	--command|-c)		shift; commands+="${commands:+ $GIT_SUBDO_COMMAND_JOINER }$1"; shift; parameter;;
+	--recursive)		shift; submoduleRecurseArg=(--recursive); option;;
+	--no-pager)		shift; pager=(); option;;
+	--no-header)		shift; useWithHeader=; option;;
 	--only-successful-dirs)
-				shift; useWithHeader=; compareOp=-eq; compareVar=dirspec;;
+				shift; useWithHeader=; compareOp=-eq; compareVar=dirspec; option;;
 	--only-successful-headers)
-				shift; useWithHeader=; compareOp=-eq; compareVar=header;;
-	--only-failing-dirs)	shift; useWithHeader=; compareOp=-ne; compareVar=dirspec;;
-	--only-failing-headers)	shift; useWithHeader=; compareOp=-ne; compareVar=header;;
-	--progress)		shift; progressSink="$1"; shift;;
-	--interactive|-i)	shift; isInteractive=t; pager=(); useWithHeader=; progressSink='addendum';;
-	--separate-errors)	shift; errorRedir='';;
-	--no-git-color)		shift; isGitColor=;;
-	--no-color|--color=*)	colorArg=("$1"); shift;;
-	--color)		colorArg=("$1" "$2"); shift; shift;;
-	--repeat)		shift; isRepeat=t;;
-	--subdo-command-name)	shift; subdoCommandName="${1:?}"; shift;;   # Internal parameter to avoid having to write shell wrappers around all of my subdo aliases.
+				shift; useWithHeader=; compareOp=-eq; compareVar=header; option;;
+	--only-failing-dirs)	shift; useWithHeader=; compareOp=-ne; compareVar=dirspec; option;;
+	--only-failing-headers)	shift; useWithHeader=; compareOp=-ne; compareVar=header; option;;
+	--progress)		shift; progressSink="$1"; shift; parameter;;
+	--interactive|-i)	shift; isInteractive=t; pager=(); useWithHeader=; progressSink='addendum'; option;;
+	--separate-errors)	shift; errorRedir=''; option;;
+	--no-git-color)		shift; isGitColor=; option;;
+	--no-color|--color=*)	colorArg=("$1"); shift; option;;
+	--color)		colorArg=("$1" "$2"); shift; shift; parameter;;
+	--repeat)		shift; isRepeat=t; option;;
+	--subdo-command-name)	shift; subdoCommandName="${1:?}"; shift; parameter;;   # Internal parameter to avoid having to write shell wrappers around all of my subdo aliases.
 
-	--since|--after)	obtainSubmodulesFromRange "$1" "$2"; shift; shift;;
-	*..*)			obtainSubmodulesFromRange "$1"; shift;;
-	--for)			submoduleArgs+=("$1"); shift
+	--since|--after)	parameter; obtainSubmodulesFromRange "$1" "$2"; shift; shift;;
+	*..*)			option; obtainSubmodulesFromRange "$1"; shift;;
+	--for)			submoduleArgs+=("$1"); originalArgNum=$#; shift
 				if [ "$1" = - ]; then
 				    shift
 				    while IFS=$'\n' read -r line
@@ -235,13 +251,14 @@ do
 				    submoduleArgs+=("$1")
 				    shift
 				fi
+				argCount $((originalArgNum - $#))
 				;;
 
 	--include-superproject|-j)
-				shift; isIncludeSuperproject=t;;
+				shift; isIncludeSuperproject=t; option;;
 	--include-superproject-last|-J)
-				shift; isIncludeSuperproject=t; isIncludeSuperprojectLast=t;;
-	--collect)		shift
+				shift; isIncludeSuperproject=t; isIncludeSuperprojectLast=t; option;;
+	--collect)		noUnderstand; shift
 				[ ${#submodules[@]} -eq 0 ] || [ "${submodules["${sm_path:?}"]}" ] || exit 0
 
 				predicateOutput=
@@ -253,9 +270,9 @@ do
 
 				exit
 				;;
-	--)			shift; break;;
-	-*)			{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
-	*)			break;;
+	--)			endOfOptionsAndParameters; shift; break
+	-*)			noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)			endOfOptionsAndParameters; break;;
     esac
 done
 if [ "$isGitColor" ] && [ ${#colorArg[@]} -eq 0 ]; then

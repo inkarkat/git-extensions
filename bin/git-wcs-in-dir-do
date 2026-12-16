@@ -6,7 +6,7 @@ readonly scriptDir="$([ "${BASH_SOURCE[0]}" ] && dirname -- "${BASH_SOURCE[0]}" 
 readonly projectDir="${scriptDir}/.."
 readonly libDir="${projectDir}/lib"
 
-${DEBUG:+dump-args --on-debug --module verbose -- "$@"}
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
 
 printUsage()
 {
@@ -30,53 +30,34 @@ case "$1" in
     --help|-h|-\?)	shift; printUsage "$0"; exit 0;;
 esac
 
-isForeign=
-parseWcdo()
-{
-    # We need to extract certain information from the wcdo-args, and tweak the
-    # format a tiny bit, too.
-    while [ $# -ne 0 ]
-    do
-	case "$1" in
-	    --foreign-command)
-			isForeign=t; shift; shift;;
-	    *)		shift;;
-	esac
-    done
-    if [ "${wcdoArgs[*]:(-1)}" = -- ]; then
-	# Remove a trailing --; we'll separately delimit any SIMPLECOMMAND in "${args[@]}".
-	wcdoArgs=("${wcdoArgs[@]:(-1)}")
-    fi
-}
-
 isQuiet=
 isSkipSymlinks=
 compareOp=-d
-typeset -a dirspecs=()
-parseCustomInto()
+option() { :; }
+parameter() { :; }
+parameterToSep() { :; }
+argCount() { :; }
+endOfOptionsAndParameters() { :; }
+noUnderstand() { :; }
+wcdoParseCustom()
 {
-    local intoVarName="${1?}"; shift
-    # git-wcdo-extensions doesn't understand our custom options, so they are
-    # intermingled with the dirspecs (if passed before them) or in the unknown
-    # options (if after the dashdash arguments); we need to separate them on our
-    # own.
     while [ $# -ne 0 ]
     do
 	case "$1" in
-	    --quiet|-q)	shift; isQuiet=t;;
+	    --understands)  shift
+			    option() { printf 1; exit 0; }
+			    parameter() { printf 2; exit 0; }
+			    parameterToSep() { argCount "$@"; }
+			    argCount() { local argCount="${1:?}"; printf $argCount; exit 0; }
+			    endOfOptionsAndParameters() { exit 99; }
+			    noUnderstand() { exit 1; }
+			    ;;
+	    --quiet|-q)	    shift; isQuiet=t; option;;
 	    --skip-symlinks)
-			shift; isSkipSymlinks=t;;
-	    --worktrees)
-			shift; compareOp=-e;;
-	    --)		shift;;	# We'll append -- to dirspecs later.
-	    *)		if [ -n "$intoVarName" ]; then
-			    eval "${intoVarName}+=(\"\$1\")"
-			else
-			    printf >&2 'ERROR: Unknown option: "%s"!\n' "$1"
-			    exit 2
-			fi
-			shift
-			;;
+			    shift; isSkipSymlinks=t; option;;
+	    --worktrees)    shift; compareOp=-e; option;;
+	    -*)		    noUnderstand; shift;;
+	    *)		    endOfOptionsAndParameters; break;;
 	esac
     done
 }
@@ -85,33 +66,40 @@ parseCustomInto()
 # more, and allows us to handle the options added by the extension (like
 # --dirty), too.
 GIT_WCDOEXTENSIONS_WRAPPEE=git-wcs-in-dir-do
+GIT_WCDOEXTENSIONS_CORE=git-wcdo-core
 GIT_WCDOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND=t
 : ${GIT_WCDOEXTENSIONS_WHAT:=working copies}
 source "${libDir}/git-wcdo-extensions.sh" || exit 3
 
 ${DEBUG:+eval $(debugtrace --point main -o $- --)}
 parseCommand "$@"
-parseWcdo "${wcdoArgs[@]}"
-parseCustomInto dirspecs "${dashdashArgs[@]}"
-parseCustomInto '' "${unknownOptions[@]}"
 
-${DEBUG:+dump-args --on-debug -- "$GIT_WCDOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${dirspecs[@]}" "${args[@]}"}
+# Remove leading and trailing dashes - we'll add them again later.
+[ "${dashdashArgs[0]}" = -- ] \
+    && dashdashArgs=("${dashdashArgs[@]:1}")
+[ "${dashdashArgs[-1]}" = -- ] \
+    && dashdashArgs=("${dashdashArgs[@]:0:$((${#dashdashArgs[@]}-1))}")
+
+wcdoParseCustom "${customArgs[@]}"
+
+${DEBUG:+dump-args --on-debug -- "$GIT_WCDOEXTENSIONS_WRAPPEE" "${wcdoCommandArgs[@]}" "${wcdoArgs[@]}" "${args[@]}"}
 ${DEBUG:+dump-args --on-debug --module verbose -a wcdoCommandArgs -- "${wcdoCommandArgs[@]}"}
 ${DEBUG:+dump-args --on-debug --module verbose -a wcdoArgs -- "${wcdoArgs[@]}"}
-${DEBUG:+dump-args --on-debug --module verbose -a unknownOptions -- "${unknownOptions[@]}"}
-${DEBUG:+dump-args --on-debug --module verbose -a dirspecs -- "${dirspecs[@]}"}
+${DEBUG:+dump-args --on-debug --module verbose -a dashdashArgs -- "${dashdashArgs[@]}"}
+${DEBUG:+dump-args --on-debug --module verbose -a customArgs -- "${customArgs[@]}"}
 ${DEBUG:+dump-args --on-debug --module verbose -a args -- "${args[@]}"}
 
-if [ ${#dirspecs[@]} -eq 0 ]; then
-    echo "ERROR: No DIRSPEC(s)."
+if [ ${#dashdashArgs[@]} -eq 0 ]; then
+    echo 'ERROR: No DIRSPEC(s).'
     echo
     printUsage "$0"
     exit 2
 fi >&2
 
+isForeign=; contains --foreign-command "${wcdoArgs[@]}" && isForeign=t
 typeset -a errorMessages=()
 typeset -a wcs=()
-for baseDir in "${dirspecs[@]}"
+for baseDir in "${dashdashArgs[@]}"
 do
     if [ ! -d "$baseDir" ]; then
 	errorMessages+=("ERROR: Not a directory: $baseDir")
@@ -139,6 +127,5 @@ fi
 
 dashdashArgs=("${wcs[@]}" --)	# executeCommand() takes dashdashArgs as the working copies.
 GIT_WCDO_STORE_SUBCOMMAND='wcs-in-dir' \
-GIT_WCDO_STORE_SUBJECT="${GIT_WCDO_STORE_SUBJECT-$(pathAsFilename --as-is --encode -- "${dirspecs[0]}")-${#dirspecs[@]}}" \
-GIT_WCDOEXTENSIONS_WRAPPEE=git-wcdo-core \
-    executeCommand  # Do not invoke git-wcdo-core directly, so that a potential accumulationCommand is applied as well.
+GIT_WCDO_STORE_SUBJECT="${GIT_WCDO_STORE_SUBJECT-$(pathAsFilename --as-is --encode -- "${dashdashArgs[0]}")-${#dashdashArgs[@]}}" \
+executeCommand  # Do not invoke git-wcdo-core directly, so that a potential accumulationCommand is applied as well.

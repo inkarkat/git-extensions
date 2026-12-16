@@ -426,7 +426,12 @@ parseCommand()
 				break
 			    fi
 			    ;;
-	    -*)		    if type -t -- wcdoParseCustom >/dev/null \
+	    -*)		    if [ "$GIT_WCDOEXTENSIONS_DASHDASH_ARGS_BEFORE_SIMPLECOMMAND" ] \
+				&& [ \( $dashdashCnt -eq 0 -a ${#dashdashArgs[@]} -gt 0 \) -o $dashdashCnt -eq 1 ]
+			    then
+				# Inside [--] ARGS ...
+				dashdashArgs+=("$1"); shift
+			    elif type -t -- wcdoParseCustom >/dev/null \
 				&& argCount=$(wcdoParseCustom --understands "$@")
 			    then
 				customArgs+=("${@:1:argCount}")

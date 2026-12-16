@@ -1,5 +1,6 @@
 #!/bin/bash
 set -o pipefail
+shopt -qs extglob
 
 : ${GIT_TIMESPAN_MIDNIGHT:=03:00}
 
@@ -7,7 +8,10 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--author=<pattern>] [--committer=<pattern>] [--custom-range NAME [--custom-since=<date1>] [--custom-until=<date2>]] [--since=<date>] [--until=<date>] [<log-options>] [[--] <pathspec>...] [-?|-h|--help]'
+    local logArgs='[--author=<pattern>] [--committer=<pattern>] [--custom-range NAME [--custom-since=<date1>] [--custom-until=<date2>]] [--since=<date>] [--until=<date>] [<log-options>] [<revision-range>] [[--] <pathspec>...]'
+    local tallyArgs='[--author=<pattern>] [--committer=<pattern>] [--custom-range NAME]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$logArgs [-?|-h|--help]"
+    printf 'Usage: %q %s | %q %s\n' "$(basename "$1")" "--log-only $logArgs" "$(basename "$1")" "--stdin $tallyArgs"
 }
 printUsage()
 {
@@ -32,7 +36,7 @@ HELPDESCRIPTION
 			    passed several times).
     --committer=<pattern>   Separately tally the contributions of the matching
 			    committer(s).
-    --custom-name NAME	    Instead of summarizing the last day / week / month /
+    --custom-range NAME	    Instead of summarizing the last day / week / month /
     --custom-since=<date1>  year, use the custom NAME range together with the
     --custom-until=<date2>  passed --custom-since ... / --custom-until Git
 			    arguments.
@@ -47,12 +51,19 @@ EXIT STATUS
 HELPTEXT
 }
 
+typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS)
+typeset -a formatter=(column -s $'\t' -t)
+if [ ! -t 1 ]; then
+    pager=()
+    formatter=()
+fi
 typeset -a userArgs=()
 customRange=
 typeset -a gitCustomRangeArgs=()
 typeset -a gitLogArgs=()
 startDate=
 endDate=
+action=logAndTallyRanges
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -72,6 +83,9 @@ do
 	--until)	shift; startDate="${1?}"; shift;;
 	--until=*)	startDate="${1#--until=}"; shift;;
 
+	--log-only)	shift; action=logRanges;;
+	--stdin)	shift; action=tallyRanges;;
+
 	--)		gitLogArgs+=("$@"); shift; break;;
 	*)		gitLogArgs+=("$1"); shift;;
     esac
@@ -90,12 +104,21 @@ isLater()
 {
     datediff -lt 0 "$@"
 }
-previousTimestamp=''
-typeset -a tallies=()
-tally()
+
+logCommitIds()
 {
-    local timeRange="$1"; shift
-    local timestamp="$1"; shift
+    local key="${1:?}"; shift
+    local scope="${1:?}"; shift
+    git-wrapper ${GIT_COUNT_LOG_COMMAND:-log} --pretty=tformat:"$key"$'\t'"$scope"$'\t%H' --no-patch "$@"
+}
+readonly USER_SCOPE='0USER'
+readonly TOTAL_SCOPE='1TOTAL'
+previousTimestamp=''
+let rangeCnt=0
+logRange()
+{
+    local timeRange="${1?}"; shift
+    local timestamp="${1?}"; shift
 
     if [ -n "$startDate" -a -n "$timestamp" ] \
 	&& isLater "$timestamp" "$startDate"
@@ -118,49 +141,92 @@ tally()
     fi
     previousTimestamp="$timestamp"
 
-    local totalCommitNum; totalCommitNum=$(git-count ${timestamp:+--since="$timestamp"} "$@" "${gitLogArgs[@]}") || return $?
-    local totalCommits="$totalCommitNum"
-    local totalCommitsPlural=s
-    case "$totalCommits" in
-	0)	totalCommits='no';;
-	1)	totalCommitsPlural=;;
-    esac
-    local tally
-    if [ ${#userArgs[@]} -eq 0 -o $totalCommitNum -eq 0 ]; then
-	printf -v tally '%s: %s commit%s' "$timeRange" "$totalCommits" "$totalCommitsPlural"
-	tallies+=("$tally")
-	return
-    fi
+    let rangeCnt+=1
+    local index=''; [[ "$timeRange" =~ ^[[:digit:]]+ ]] || printf -v index '%.3d' "$rangeCnt"
 
-    local userCommitNum; userCommitNum=$(git-count ${timestamp:+--since="$timestamp"} "${userArgs[@]}" "$@" "${gitLogArgs[@]}") || return $?
-    if [ $userCommitNum -eq 0 ]; then
-	if [ "$timeRange" = 'overall' ]; then
-	    return 4
-	elif [ -n "$customRange" -a "$timeRange" = "$customRange" ]; then
-	    return 5
-	fi
-    fi
-
-    local userCommitProportion=$((100 * userCommitNum / totalCommitNum))
-    if [ $userCommitProportion -eq 0 ]; then
-	printf -v tally '%s: %s/%s commit%s' "$timeRange" "$userCommitNum" "$totalCommits" "$totalCommitsPlural"
-    else
-	printf -v tally '%s: %s/%s commit%s (%d%%)' "$timeRange" "$userCommitNum" "$totalCommits" "$totalCommitsPlural" "$userCommitProportion"
-    fi
-    tallies+=("$tally")
+    logCommitIds "${index}${timeRange}" "$TOTAL_SCOPE" ${timestamp:+--since="$timestamp"} "$@" "${gitLogArgs[@]}" || return $?
+    [ ${#userArgs[@]} -eq 0 ] \
+	|| logCommitIds "${index}${timeRange}" "$USER_SCOPE" ${timestamp:+--since="$timestamp"} "${userArgs[@]}" "$@" "${gitLogArgs[@]}" || return $?
 }
 
-if [ -n "$customRange" ]; then
-    tally "$customRange" '' "${gitCustomRangeArgs[@]}" || exit $?
-    tally 'overall' '' || exit $?
-else
-    tally 'today' "$todayTimestamp" 2>/dev/null
-    [ "$weekToDate" = "$oneWeekDate" ] || tally 'week-to-date' "$weekToDate" 2>/dev/null
-    tally 'one week' "$oneWeekDate" 2>/dev/null
-    [ "$monthToDate" = "$oneMonthDate" ] || tally 'month-to-date' "$monthToDate" 2>/dev/null
-    tally 'one month' "$oneMonthDate" 2>/dev/null
-    [ "$yearToDate" = "$oneYearDate" ] || tally 'year-to-date' "$yearToDate" 2>/dev/null
-    tally 'one year' "$oneYearDate" 2>/dev/null
-    tally 'overall' '' || exit $?
-fi
-joinBy --omit-empty '; ' "${tallies[@]}"
+logRanges()
+{
+    if [ -n "$customRange" ]; then
+	logRange "$customRange" '' "${gitCustomRangeArgs[@]}" || exit $?
+	logRange '999overall' '' || exit $?
+    else
+	logRange 'today' "$todayTimestamp" 2>/dev/null
+	[ "$weekToDate" = "$oneWeekDate" ] || logRange 'week-to-date' "$weekToDate" 2>/dev/null
+	logRange 'one week' "$oneWeekDate" 2>/dev/null
+	[ "$monthToDate" = "$oneMonthDate" ] || logRange 'month-to-date' "$monthToDate" 2>/dev/null
+	logRange 'one month' "$oneMonthDate" 2>/dev/null
+	[ "$yearToDate" = "$oneYearDate" ] || logRange 'year-to-date' "$yearToDate" 2>/dev/null
+	logRange 'one year' "$oneYearDate" 2>/dev/null
+	logRange '999overall' '' || exit $?
+    fi
+}
+
+processAggregates()
+{
+    local userCommitNum=0 previousCommitNums
+    while IFS=$'\t' read -r timeRange scope commitNum
+    do
+	timeRange="${timeRange##+([0-9])}"   # Strip the range count prefix; it was needed for sorting the grouped log output.
+
+	if [ "$scope" = "$USER_SCOPE" ]; then
+	    # Due to (alphabetical) sorting, the user tally is always printed before the
+	    # total tally. Just record it and do the processing when the total is read next.
+	    userCommitNum=$commitNum
+	    continue
+	else
+	    local totalCommitNum=$commitNum
+	fi
+
+	local totalCommits=$totalCommitNum
+	local totalCommitsPlural=s
+	case "$totalCommits" in
+	    0)	totalCommits='no';;
+	    1)	totalCommitsPlural=;;
+	esac
+
+	local isChange=''; [ "$previousCommitNums" = "$totalCommitNum $userCommitNum" ] || isChange=t
+	if [ $userCommitNum -eq 0 ]; then
+	    if [ ${#userArgs[@]} -gt 0 ]; then
+		if [ "$timeRange" = 'overall' ]; then
+		    return 4
+		elif [ -n "$customRange" -a "$timeRange" = "$customRange" ]; then
+		    return 5
+		fi
+	    fi
+
+	    [ ! "$isChange" ] || printf '%s\t%s commit%s\n' "$timeRange" "$totalCommits" "$totalCommitsPlural"
+	elif [ "$isChange" ]; then
+	    local userCommitProportion=$((100 * userCommitNum / totalCommitNum))
+	    if [ $userCommitProportion -eq 0 ]; then
+		printf '%s\t%s/%s commit%s\n' "$timeRange" "$userCommitNum" "$totalCommits" "$totalCommitsPlural"
+	    else
+		printf '%s\t%s/%s commit%s\t%d%%\n' "$timeRange" "$userCommitNum" "$totalCommits" "$totalCommitsPlural" "$userCommitProportion"
+	    fi
+	fi
+
+	previousCommitNums="$totalCommitNum $userCommitNum"
+	userCommitNum=0	# Clear to avoid reusing a stale value in case the user tally is not printed for the next range.
+    done < <(
+	sort --unique \
+	    | aggregateField --field-separator $'\t' --count --group-by 1 --group-by 2 --sort-by +group 3
+    )
+}
+tallyRanges()
+{
+    eval 'processAggregates' \
+	"${formatter:+|}" '"${formatter[@]}"' \
+	"${pager:+|}" '"${pager[@]}"'
+}
+
+logAndTallyRanges()
+{
+    logRanges "$@" \
+	| tallyRanges
+}
+
+$action "$@"

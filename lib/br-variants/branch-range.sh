@@ -113,11 +113,11 @@ lc?([fh]|@(st|i|I|samefiles))?(mine|others|team)\
 
     (\
 @(@(log?(v)|show)@(last|first)?(f)|lc?(l)?(f)|l?(o)g?([fv])|count)@(g|changed|touched)?(mine|others|team)|\
-logfiles?(st|i|I|samefiles)?(mine|others|team)|\
 l@([cg]|og|ogv|ghi)ofchangesetfiles@(st|i|I|samefiles)|\
 l?(h|o|ogv)f|l?(o)gfg|lcl?(f)|\
 l?(o)g?([fv]|merges)@(mine|others|team)|\
 @(l?([ho])|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat)|l?(o)gtitle?(f)g|activity|brlifetimes|devstat)?(mine|others|team)|\
+@(logfiles|turmoil)?(st|i|I|samefiles)?(mine|others|team)|\
 @(brlifetimes|logmsgstat)byeach|\
 log?(mod|added|deleted|renamed)?(files)|glog|log@(browse|size|trailers|prlinks)|\
 l[ou]url?([fv])|\
@@ -130,7 +130,7 @@ co[pr]s?(s)|\
 revert@(g|changed|touched|commit@(g|changed|touched))|\
 @(correct|fix@(up|amend|wording)|commit@(identical|like|relate|continue)|amendrelate)@(g|changed|touched|st|i|I)|\
 detach@(g|changed|touched)|\
-commitage|datediff|\
+commitage|datediff|churn?(st|i|I|samefiles)|\
 @(who@(@(created|lasttouched|did|contributed|what)?(overtime|overweeks|overmonths|overyears)|owns|when|first|last)|@(mine|others|team)@(when|first|last))?(st|i|I|samefiles)|who@(g|changed|touched)|whodidf|\
 subchanges|superchanges|subrevl@(?(o)g|c)\
 )
@@ -174,7 +174,7 @@ subchanges|superchanges|subrevl@(?(o)g|c)\
 
 	(\
 l?(h|g|og)?(except)by|\
-log?(v|files)?(st|i|I|samefiles)?(except)by|\
+@(log?(v|files)|turmoil)?(st|i|I|samefiles)?(except)by|\
 lc?([fh]|@(st|i|I|samefiles))?(except)by|\
 lc?(l)@(g|changed|touched)?(except)by|\
 @(@(log?(v)|show)@(last|first)|@(l?(o)g?(v)|count))@(g|changed|touched)?(except)by|\

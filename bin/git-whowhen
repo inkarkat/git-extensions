@@ -17,7 +17,11 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "[-b|--branch BRANCH [-b ...]|$(git-ar --get-short-usage sources filter 2>/dev/null)|-a|--all] [--committer] [$(filterTimespan --get-short-usage compare 2>/dev/null)]|[--first|--last [$(filterAge --get-short-usage filter 2>/dev/null)] [--names-only]] [--follow] [LOG-ARGS ...] [<revision-range>] [[--] <pathspec>...] [-?|-h|--help]"
+    local logArgs='[--committer] [--follow] [<log-options>] [<revision-range>] [[--] <pathspec>...]'
+    local tallyArgs="[$(filterTimespan --get-short-usage compare 2>/dev/null)]|[--first|--last [$(filterAge --get-short-usage filter 2>/dev/null)] [--names-only]]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$tallyArgs $logArgs [-?|-h|--help]"
+    echo
+    printf 'Usage: %q %s | %q %s\n' "$(basename "$1")" "--log-only $logArgs" "$(basename "$1")" "--stdin $tallyArgs"
 }
 printUsage()
 {
@@ -31,19 +35,13 @@ printLongUsage()
     # This is the long "man page" when launched with the help argument.
     # It is printed to stdout to allow paging with 'more'.
     cat <<HELPDESCRIPTION
-Show the earliest and/or latest commit dates (descending, starting with longest
-/ oldest commits) by name.
+Show the earliest and/or latest commit dates by name (descending, starting with
+longest duration / oldest commits).
 HELPDESCRIPTION
     echo
     printShortUsage "$1"
     echo
     cat <<HELPTEXT
-    --branch|-b BRANCH	Consider BRANCH. By default, all commits reachable from
-			HEAD are considered.
-HELPTEXT
-    GIT_AR_ONLY='' git-ar --get-long-usage sources filter 2>/dev/null
-    cat <<HELPTEXT
-    --all|-a		Consider both local and all remote's branches and tags.
     --committer		Use commit times instead of authored times.
 HELPTEXT
     filterTimespan --get-long-usage compare 'Only print those dates and names where the difference
@@ -69,13 +67,12 @@ if [ ! -t 1 ]; then
     pager=()
     endFilter=()
 fi
-typeset revisions=()
-typeset -a arArgs=()
 typeset -a logArgs=()
 subjectPlaceholder='%a'
 typeset -a uniqueStableArgs=(--both)
 typeset -a timespanConverter=(startEndDatesToDuration)
 firstColumnType=Timespan
+action=logAndTallyDates
 typeset -a postAction=(field --field-separator $'\t' --remove 1)
 while [ $# -ne 0 ]
 do
@@ -87,16 +84,18 @@ do
 
 	--committer)	shift; subjectPlaceholder='%c';;
 
-	--branch|-b)	shift; revisions+=("$1"); shift;;
-	--all|-a)	shift; arArgs+=(--unique);; # Use the obligatory flag as a signal that git-ar is used; this is easier than checking for an undefined array.
-
 	--first)	shift; uniqueStableArgs=(); timespanConverter=(); firstColumnType=Age;;
 	--last)		shift; uniqueStableArgs=(--last); timespanConverter=(); firstColumnType=Age;;
 
 	--names-only)	shift; endFilter=(field --field-separator $'\t' --remove 1);;
 
+	--log-only)	shift; action=logDates;;
+	--stdin)	shift; action=tallyDates;;
+
 	--)		break;;
-	-*)		if argCount=$(countLogArgsInfluencingOutput "$1"); then
+	-*)		if argCount=$(countLogArgsInfluencingOutput "$@") \
+			    || argCount=$(countDiffArgs "$@")
+			then
 			    # Ignore options that influence commit formatting (we need just the
 			    # author/committer information).
 			    shift $argCount
@@ -112,12 +111,6 @@ do
 			    postAction=(filterFirstColumn "${filterFirstColumnArgs[@]}")
 			elif [ $? -eq 2 ]; then
 			    exit 2
-			elif argCount=$(git-ar --understand-for sources --understand-for filter --understands "$@"); then
-			    [ ${#arArgs[@]} -gt 0 ] || arArgs=(--unique)
-			    arArgs+=("${@:1:argCount}")
-			    shift $argCount
-			elif [ $? -eq 2 ]; then
-			    exit 2
 			else
 			    logArgs+=("$1"); shift
 			fi
@@ -125,32 +118,15 @@ do
 	*)		logArgs+=("$1"); shift;;
     esac
 done
-if [ ${#revisions[@]} -gt 0 -a ${#arArgs[@]} -gt 0 ]; then
-    echo "ERROR: Cannot combine --branch BRANCH with ${arArgs[*]:1}."
-    echo
-    printUsage "$0"
-    exit 2
-fi >&2
-if [ ${#revisions[@]} -eq 0 -a ${#arArgs[@]} -eq 0 ]; then
-    revisions=(HEAD) # Default to the current branch.
-elif [ ${#arArgs[@]} -gt 0 ]; then
-    readarray -t revisions < <(git-ar "${arArgs[@]}")	# Ignore the exit status; we detect (already printed) errors by checking for no results.
-    [ ${#revisions[@]} -gt 0 ] || exit 1
-fi
+
+logDates()
+{
+    git-wrapper ${GIT_WHOWHEN_LOG_COMMAND:-log} --pretty="tformat:@${subjectPlaceholder}t	${subjectPlaceholder}d (${subjectPlaceholder}r)	${subjectPlaceholder}N" "${logArgs[@]}" "$@"
+}
 
 filterFirstColumn()
 {
     filter$firstColumnType --field-separator $'\t' "$@"
-}
-
-whoWhen()
-{
-    local r; for r in "${revisions[@]}"
-    do
-	git-wrapper ${GIT_WHOWHEN_LOG_COMMAND:-log} --pretty="tformat:@${subjectPlaceholder}t	${subjectPlaceholder}d (${subjectPlaceholder}r)	${subjectPlaceholder}N" "${logArgs[@]}" "$r" "$@"
-    done \
-	| sort --numeric-sort --key=1,1 \
-	| uniqueStable --field-separator $'\t' --skip-field 1 --skip-field 2 "${uniqueStableArgs[@]}"
 }
 
 startEndDatesToDuration()
@@ -186,8 +162,20 @@ END {
 ' | sort --numeric-sort --key=1,1 --reverse
 }
 
-eval 'whoWhen "$@"' \
-    "${timespanConverter:+|}" '"${timespanConverter[@]}"' \
-    "${postAction:+|}" '"${postAction[@]}"' \
-    "${endFilter[*]:+|}" '"${endFilter[@]}"' \
-    "${pager:+|}" '"${pager[@]}"'
+tallyDates()
+{
+    sort --numeric-sort --key=1,1 \
+	| eval "uniqueStable --field-separator $'\t' --skip-field 1 --skip-field 2 \"\${uniqueStableArgs[@]}\"" \
+	"${timespanConverter:+|}" '"${timespanConverter[@]}"' \
+	"${postAction:+|}" '"${postAction[@]}"' \
+	"${endFilter[*]:+|}" '"${endFilter[@]}"' \
+	"${pager:+|}" '"${pager[@]}"'
+}
+
+logAndTallyDates()
+{
+    logDates "$@" \
+	| tallyDates
+}
+
+$action "$@"

@@ -1,11 +1,18 @@
 #!/bin/bash
 set -o pipefail
 
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: git l [<log-options>] [<revision-range>] [[--] <pathspec>...] | %q %s\n' "$(basename "$1")" '[--bare] [--no-percentages] [--percentage-threshold N] [-N|--against-total-commits N] [-?|-h|--help]'
+    local logArgs='[<log-options>] [<revision-range>] [[--] <pathspec>...]'
+    local tallyArgs='[--bare] [--no-percentages] [--percentage-threshold N] [-N|--against-total-commits N]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$tallyArgs $logArgs [-?|-h|--help]"
+    echo
+    printf 'Usage: %q %s | %q %s\n' "$(basename "$1")" "--log-only $logArgs" "$(basename "$1")" "--stdin $tallyArgs"
+    printf 'Usage: git l [<log-options>] [<revision-range>] [[--] <pathspec>...] | %q %s\n' "$(basename "$1")" "-stdin $tallyArgs"
 }
 printUsage()
 {
@@ -20,7 +27,7 @@ printLongUsage()
     # It is printed to stdout to allow paging with 'more'.
     cat <<HELPDESCRIPTION
 Report counts and percentages of external task IDs at the beginning of the
-commit summary from the log input.
+commit summary.
 HELPDESCRIPTION
     echo
     printShortUsage "$1"
@@ -37,11 +44,14 @@ HELPDESCRIPTION
 HELPTEXT
 }
 
+typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
 typeset -a extractMatchesArgs=()
 typeset -a extractMatchesPercentageArgs=(--name-percentages tally-)
 matcher=match-count
 reportOrder=count-desc
 typeset -a extractMatchesTotalArgs=()
+typeset -a logArgs=()
+action=logAndTally
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -56,15 +66,41 @@ do
 			shift; extractMatchesArgs+=("--name-percentage-threshold" "${1:?}"); shift;;
 	--against-total-commits|-N)
 			shift; extractMatchesTotalArgs=(--percentage-total tally- "${1:?}"); shift;;
-	--)		shift; break;;
-	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
-	*)		break;;
+	--log-only)	shift; action=log;;
+	--stdin)	shift; action=tally;;
+	--)		logArgs+=("$1"); shift; break;;
+	*)		logArgs+=("$1"); shift;;
     esac
 done
+set -- "${logArgs[@]}" "$@"
 
-EXTRACTMATCHES_CONCATENATED_PREFIX='' EXTRACTMATCHES_CONCATENATED_SEPARATOR=$'\n' \
-EXTRACTMATCHES_COUNT_BEFORE_TEXT=t EXTRACTMATCHES_COUNT_PREFIX='' EXTRACTMATCHES_COUNT_SUFFIX=$'\t' EXTRACTMATCHES_NAME_PERCENTAGES_TEMPLATE=$'\\1\t\\2%' \
-    exec extractMatches --to concatenated --report-order "$reportOrder" --summary-only \
-	"${extractMatchesArgs[@]}" "${extractMatchesTotalArgs[@]}" "${extractMatchesPercentageArgs[@]}" \
-	--$matcher '(^[[:upper:]]+-[[:digit:]]+) ' -r '\1' --name tally \
-	"$@"
+log()
+{
+    # Use l as the task ID is at the beginning of the commit subject.
+    git-wrapper ${GIT_COMMITTASKIDTALLY_LOG_COMMAND:-l} "$@"
+}
+
+extractTaskIds()
+{
+    EXTRACTMATCHES_CONCATENATED_PREFIX='' EXTRACTMATCHES_CONCATENATED_SEPARATOR=$'\n' \
+    EXTRACTMATCHES_COUNT_BEFORE_TEXT=t EXTRACTMATCHES_COUNT_PREFIX='' EXTRACTMATCHES_COUNT_SUFFIX=$'\t' EXTRACTMATCHES_NAME_PERCENTAGES_TEMPLATE=$'\\1\t\\2%' \
+	extractMatches --to concatenated --report-order "$reportOrder" --summary-only \
+	    "${extractMatchesArgs[@]}" "${extractMatchesTotalArgs[@]}" "${extractMatchesPercentageArgs[@]}" \
+	    --$matcher '(^[[:upper:]]+-[[:digit:]]+) ' -r '\1' --name tally \
+	    "$@"
+}
+
+tally()
+{
+    eval 'extractTaskIds' \
+	"${pager:+|}" '"${pager[@]}"'
+}
+
+logAndTally()
+{
+    log "$@" \
+	| tally
+}
+
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
+$action "$@"

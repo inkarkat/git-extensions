@@ -117,7 +117,7 @@ l@([cg]|og|ogv|ghi)ofchangesetfiles@(st|i|I|samefiles)|\
 l?(h|o|ogv)f|l?(o)gfg|lcl?(f)|\
 l?(o)g?([fv]|merges)@(mine|others|team)|\
 @(l?([ho])|count?(f)|countmaxdaycommits|commitsperday|log@(distribution|msgstat)|l?(o)gtitle?(f)g|activity|brlifetimes|devstat)?(mine|others|team)|\
-@(logfiles|turmoil)?(st|i|I|samefiles)?(mine|others|team)|\
+@(logfiles|commit@(keyword|taskid)tally|turmoil)?(st|i|I|samefiles)?(mine|others|team)|\
 @(brlifetimes|logmsgstat)byeach|\
 log?(mod|added|deleted|renamed)?(files)|glog|log@(browse|size|trailers|prlinks)|\
 l[ou]url?([fv])|\
@@ -174,7 +174,7 @@ subchanges|superchanges|subrevl@(?(o)g|c)\
 
 	(\
 l?(h|g|og)?(except)by|\
-@(log?(v|files)|turmoil)?(st|i|I|samefiles)?(except)by|\
+@(log?(v|files)|commit@(keyword|taskid)tally|turmoil)?(st|i|I|samefiles)?(except)by|\
 lc?([fh]|@(st|i|I|samefiles))?(except)by|\
 lc?(l)@(g|changed|touched)?(except)by|\
 @(@(log?(v)|show)@(last|first)|@(l?(o)g?(v)|count))@(g|changed|touched)?(except)by|\

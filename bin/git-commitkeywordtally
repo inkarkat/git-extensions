@@ -1,11 +1,13 @@
 #!/bin/bash
 set -o pipefail
 
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
 : ${GIT_COMMITKEYWORDTALLY_KEYWORD_FILE:=~/.vim/entries/vcsmessage/keywords.txt}
 
 keywordExpr="$(
     field -F $'\t' --file "$GIT_COMMITKEYWORDTALLY_KEYWORD_FILE" 1 \
-	| sed -e 1d -e 's/:$//' -e 's/: /|/g' \
+	| sed -e 1d -e '/^[[:space:]]*#/d' -e 's/:$//' -e 's/: /|/g' \
 	| joinBy - '|'
 )" || exit 3
 
@@ -13,7 +15,12 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: git l[o] [<log-options>] [<revision-range>] [[--] <pathspec>...] | %q %s\n' "$(basename "$1")" '[-s|--scopes] [--bare] [--no-percentages] [--percentage-threshold N] [-N|--against-total-commits N] [-?|-h|--help]'
+    local logArgs='[<log-options>] [<revision-range>] [[--] <pathspec>...]'
+    local tallyArgs='[-s|--scopes] [--bare] [--no-percentages] [--percentage-threshold N] [-N|--against-total-commits N]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$tallyArgs $logArgs [-?|-h|--help]"
+    echo
+    printf 'Usage: %q %s | %q %s\n' "$(basename "$1")" "--log-only $logArgs" "$(basename "$1")" "--stdin $tallyArgs"
+    printf 'Usage: git l[o] [<log-options>] [<revision-range>] [[--] <pathspec>...] | %q %s\n' "$(basename "$1")" "-stdin $tallyArgs"
 }
 printUsage()
 {
@@ -27,8 +34,7 @@ printLongUsage()
     # This is the long "man page" when launched with the help argument.
     # It is printed to stdout to allow paging with 'more'.
     cat <<HELPDESCRIPTION
-Report counts and percentages of commit message keywords or scopes from the log
-input.
+Report counts and percentages of commit message keywords or scopes.
 HELPDESCRIPTION
     echo
     printShortUsage "$1"
@@ -41,9 +47,13 @@ HELPDESCRIPTION
     --percentage-threshold N
 			Only report counts and percentages if the percentage is
 			at least N%; i.e. omit infrequent keywords.
+			By default, the long tail is truncated. To see all
+			keywords, use --percentage-threshold 0.
     --against-total-commits|-N N
 			Calculate percentages against N instead of them being
 			relative to all commits with keywords.
+    --log-only		Only log to be consumed by --stdin.
+    --stdin		Read the log from stdin instead of invoking git-log.
 
 Defined keywords: $(printf '%s\n' "${keywordExpr//|/, }")
 
@@ -53,6 +63,7 @@ SEE ALSO:
 HELPTEXT
 }
 
+typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
 typeset -ra keywordExtractorArgs=(
     --skip-regexp '^[[:upper:]]+-[[:digit:]]+ '
     --MATCHER "^(${keywordExpr}): " -r '\1' --name tally --global
@@ -69,6 +80,9 @@ typeset -a extractMatchesPercentageArgs=(--name-percentages tally-)
 typeset -a extractMatchesTotalArgs=()
 matcher=match-count
 reportOrder=count-desc
+typeset -a truncater=(truncateLongTail --field-separator $'\t' 1)
+typeset -a logArgs=()
+action=logAndTally
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -77,20 +91,47 @@ do
 			shift;;
 	--color)	shift; shift;;
 	--scopes|-s)	shift; extractorArgs=("${scopeExtractorArgs[@]}");;
-	--bare)		shift; matcher=matches; reportOrder=match-asc;;
+	--bare)		shift; matcher=matches; reportOrder=match-asc; truncater=();;
 	--no-percentages)
 			shift; extractMatchesPercentageArgs=();;
 	--percentage-threshold)
-			shift; extractMatchesArgs+=("--name-percentage-threshold" "${1:?}"); shift;;
+			shift; extractMatchesArgs+=("--name-percentage-threshold" "${1:?}"); shift; truncater=();;
 	--against-total-commits|-N)
 			shift; extractMatchesTotalArgs=(--percentage-total tally- "${1:?}"); shift;;
-	--)		shift; break;;
-	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
-	*)		break;;
+	--log-only)	shift; action=log;;
+	--stdin)	shift; action=tally;;
+	--)		logArgs+=("$1"); shift; break;;
+	*)		logArgs+=("$1"); shift;;
     esac
 done
+set -- "${logArgs[@]}" "$@"
 
-EXTRACTMATCHES_CONCATENATED_PREFIX='' EXTRACTMATCHES_CONCATENATED_SEPARATOR=$'\n' \
-EXTRACTMATCHES_COUNT_BEFORE_TEXT=t EXTRACTMATCHES_COUNT_PREFIX='' EXTRACTMATCHES_COUNT_SUFFIX=$'\t' EXTRACTMATCHES_NAME_PERCENTAGES_TEMPLATE=$'\\1\t\\2%' \
-    exec extractMatches --to concatenated --report-order "$reportOrder" --summary-only \
-	"${extractMatchesArgs[@]}" "${extractMatchesTotalArgs[@]}" "${extractMatchesPercentageArgs[@]}" "${extractorArgs[@]/#--MATCHER/--$matcher}" "$@"
+log()
+{
+    # Use lo (including the body) as keywords can be anywhere.
+    git-wrapper ${GIT_COMMITKEYWORDTALLY_LOG_COMMAND:-lo} "$@"
+}
+
+extractKeywords()
+{
+    EXTRACTMATCHES_CONCATENATED_PREFIX='' EXTRACTMATCHES_CONCATENATED_SEPARATOR=$'\n' \
+    EXTRACTMATCHES_COUNT_BEFORE_TEXT=t EXTRACTMATCHES_COUNT_PREFIX='' EXTRACTMATCHES_COUNT_SUFFIX=$'\t' EXTRACTMATCHES_NAME_PERCENTAGES_TEMPLATE=$'\\1\t\\2%' \
+	extractMatches --to concatenated --report-order "$reportOrder" --summary-only \
+	    "${extractMatchesArgs[@]}" "${extractMatchesTotalArgs[@]}" "${extractMatchesPercentageArgs[@]}" "${extractorArgs[@]/#--MATCHER/--$matcher}" "$@"
+}
+
+tally()
+{
+    eval 'extractKeywords' \
+	"${truncater:+|}" '"${truncater[@]}"' \
+	"${pager:+|}" '"${pager[@]}"'
+}
+
+logAndTally()
+{
+    log "$@" \
+	| tally
+}
+
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
+$action "$@"

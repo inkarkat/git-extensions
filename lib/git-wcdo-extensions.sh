@@ -281,32 +281,6 @@ accumulateLeaderboard()
 	"${pager:+|}" '"${pager[@]}"'
 }
 
-commitTalliesExtension()
-{
-    local aggregateCommand="${1?}"; shift
-    local tallyCommand="${1:?}"; shift
-    local filterSuffix="${1?}"; shift
-    local logCommand="${aggregateCommand}${aggregateCommand:+ }l"; [[ "$tallyCommand" =~ taskid ]] || logCommand+='o'	# Task ID is at the beginning of the commit subject; keywords can be anywhere.
-    typeset -a logArgs=()
-    typeset -a commitKeywordTallyArgs=()
-    while [ $# -ne 0 ]
-    do
-	case "$1" in
-	    -+([s]))	commitKeywordTallyArgs+=("$1"); shift;;
-	    --@(scopes|bare|no-percentages))
-			commitKeywordTallyArgs+=("$1"); shift;;
-	    -[N])	commitKeywordTallyArgs+=("$1" "${2?}"); shift; shift;;
-	    --@(percentage-threshold|against-total-commits))
-			commitKeywordTallyArgs+=("$1" "${2?}"); shift; shift;;
-	    --)		logArgs+=("$1"); shift; break;;
-	    *)		logArgs+=("$1"); shift;;
-	esac
-    done
-    wcdoArgs+=(--no-header --skip-files --no-git-color --separate-errors)
-    args=(${logCommand}${filterSuffix} "${logArgs[@]}")
-    accumulationCommand=("$tallyCommand" "${commitKeywordTallyArgs[@]}")
-}
-
 byEachCommandExtension()
 {
     local aggregateCommandConfigVarPrefix="${1:?}"; shift
@@ -680,8 +654,8 @@ parseCommand()
 		repodoLogonlyStdinExtension "git-wrapper $whowhenCommand" "$whowhenCommand" "$@"
 		;;
 	    commit@(keyword|taskid)tallies*)
-		tallyCommand="${1%tallies*}tally"; filterSuffix="${1#*tallies}"; shift
-		commitTalliesExtension '' "git-$tallyCommand" "$filterSuffix" "$@"
+		tallyCommand="${1%tallies*}tally"; logonlyCommand="${1/tallies/tally}"; shift
+		repodoLogonlyStdinExtension "git-$tallyCommand" "$logonlyCommand" "$@"
 		;;
 	    churnall*)
 		logonlyCommand="churn${1#churnall}"; shift
@@ -774,9 +748,8 @@ parseCommand()
 			    set --
 			    ;;
 			commit@(keyword|taskid)tallies*)
-			    aggregateCommand="$1"; tallyCommand="${2%tallies*}tally"; filterSuffix="${2#*tallies}"; shift; shift
-			    commitTalliesExtension "$aggregateCommand" "git-$tallyCommand" "$filterSuffix" "$@"
-			    set --
+			    tallyCommand="${2%tallies*}tally"; logonlyCommand="$1 ${2/tallies/tally}"; shift; shift
+			    repodoLogonlyStdinExtension "git-$tallyCommand" "$logonlyCommand" "$@"
 			    ;;
 			churnall*)
 			    logonlyCommand="$1 churn${2#churnall}"; shift; shift

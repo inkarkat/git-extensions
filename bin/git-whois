@@ -204,13 +204,13 @@ printPersons()
 
 getFromLog()
 {
+    local anyFormat authorsFormat committersFormat
     case "$sourceFormat" in
-	NAME)		local format="${sources[authors]:+%aN%n}${sources[committers]:+%cN%n}";;
-	EMAIL)		local format="${sources[authors]:+%aE%n}${sources[committers]:+%cE%n}";;
-	NAME_AND_EMAIL)	local format="${sources[authors]:+%aN <%aE>%n}${sources[committers]:+%cN <%cE>%n}";;
+	NAME)		anyFormat='%aN%n%cN'; authorsFormat='%aN'; committersFormat='%cN';;
+	EMAIL)		anyFormat='%aE%n%cE'; authorsFormat='%aE'; committersFormat='%cE';;
+	NAME_AND_EMAIL)	anyFormat='%aN <%aE>%n%cN <%cE>'; authorsFormat='%aN <%aE>'; committersFormat='%cN <%cE>';;
 	*)		printf >&2 'ASSERT: Unhandled sourceFormat: %s\n' "$sourceFormat"; exit 3;;
     esac
-    format="${format%\%n}"
 
     typeset -a selectCommand=()
     typeset -a sortCommand=()
@@ -220,7 +220,7 @@ getFromLog()
 	sortCommand=(sort --unique)
     fi
 
-    typeset -a sourceCommand=(log --regexp-ignore-case ${isShowFirstCandidate:+--max-count 1} --pretty="tformat:${format}")
+    typeset -a sourceCommand=(log --regexp-ignore-case ${isShowFirstCandidate:+--max-count 1})
     if [ -n "$GIT_WHOIS_SOURCE_COMMAND" ]; then
 	eval "typeset -a sourceCommand=($GIT_WHOIS_SOURCE_COMMAND)"
 	[ "$isShowFirstCandidate" ] \
@@ -237,22 +237,40 @@ getFromLog()
     {
 	if [ "${sources[authors]}" ] || [ "${sources[committers]}" ]; then
 	    if [ $# -eq 0 ]; then
-		runSource
+		runSource --pretty="tformat:${anyFormat}"
 	    else
-		[ ! "${sources[authors]}" ]    || runSource "${@/#/--author=}"
-		[ ! "${sources[committers]}" ] || runSource "${@/#/--committer=}"
+		[ ! "${sources[authors]}" ]    || runSource --pretty="tformat:${authorsFormat}" "${@/#/--author=}"
+		[ ! "${sources[committers]}" ] || runSource --pretty="tformat:${committersFormat}" "${@/#/--committer=}"
 	    fi
 	fi
-	if [ "${sources[trailers]}" ] && [ -z "$GIT_WHOIS_SOURCE_COMMAND" ]; then
-	    case "$sourceFormat" in
-		NAME)		local extractor='\2';;
-		EMAIL)		local extractor='\3';;
-		NAME_AND_EMAIL)	local extractor='\1';;
-		*)		printf >&2 'ASSERT: Unhandled sourceFormat: %s\n' "$sourceFormat"; exit 3;;
-	    esac
-	    git-wrapper "${aggregateCommand[@]}" logtrailers "${rangeArgs[@]}" "${rangeModificationArgs[@]}" \
-		| sed -n -e 's#^[^:]\+:[[:space:]]*\(\(.*[^[:space:]]\) \+<\([^ ]\+@[^ ]\+\)>\)[[:space:]]*$#'"${extractor}#p"
+	if [ "${sources[trailers]}" ]; then
+	    if [ -n "$GIT_WHOIS_SOURCE_COMMAND" ]; then
+		runSource \
+		    | sed -e 's/\x0d$//' \
+		    | git-trailer-parse --extract
+	    else
+		sourceCommand=logtrailers runSource
+	    fi \
+		| eval extractTrailers \
+		"${*:+|}filterTrailers \"\$@\""
 	fi
+    }
+    # shellcheck disable=SC2329
+    extractTrailers()
+    {
+	case "$sourceFormat" in
+	    NAME)	    local extractor='\2';;
+	    EMAIL)	    local extractor='\3';;
+	    NAME_AND_EMAIL) local extractor='\1';;
+	    *)		    printf >&2 'ASSERT: Unhandled sourceFormat: %s\n' "$sourceFormat"; exit 3;;
+	esac
+	sed -n -e 's#^[^:]\+:[[:space:]]*\(\(.*[^[:space:]]\) \+<\([^ ]\+@[^ ]\+\)>\)[[:space:]]*$#'"${extractor}#p"
+    }
+    # shellcheck disable=SC2329
+    filterTrailers()
+    {
+	# AUTHOR-PATTERN is an unanchored basic regular expression.
+	grep --basic-regexp "${@/#/--regexp=}"
     }
 
     eval 'runSources "$@"' \

@@ -14,7 +14,8 @@ printShortUsage()
     printf 'Usage: %q %s\n' "$(basename "$1")" "$tallyArgs $logArgs [-?|-h|--help]"
     echo
     printf 'Usage: %q %s | %q %s\n' "$(basename "$1")" "--log-only $logArgs" "$(basename "$1")" "--stdin $tallyArgs"
-    printf 'Usage: git l [<log-options>] [<revision-range>] [[--] <pathspec>...] | %q %s\n' "$(basename "$1")" "-stdin $tallyArgs"
+    echo
+    printf 'Usage: git l [<log-options>] [<revision-range>] [[--] <pathspec>...] | %q %s\n' "$(basename "$1")" "--from-log $tallyArgs"
 }
 printUsage()
 {
@@ -43,6 +44,10 @@ HELPDESCRIPTION
     --against-total-commits|-N N
 			Calculate percentages against N instead of them being
 			relative to all commits with keywords.
+    --log-only		Only log to be consumed by --stdin.
+    --stdin		Process the log from stdin.
+    --from-log		Process commit messages from stdin instead of invoking
+			git-log ourselves.
 HELPTEXT
 }
 
@@ -70,6 +75,7 @@ do
 			shift; extractMatchesTotalArgs=(--percentage-total tally- "${1:?}"); shift;;
 	--log-only)	shift; action=log;;
 	--stdin)	shift; action=tally;;
+	--from-log)	shift; action=extractFromLogs;;
 	--)		logArgs+=("$1"); shift; break;;
 	*)		logArgs+=("$1"); shift;;
     esac
@@ -79,7 +85,7 @@ set -- "${logArgs[@]}" "$@"
 log()
 {
     # Use l as the task ID is at the beginning of the commit subject.
-    git-wrapper ${GIT_COMMITTASKIDTALLY_LOG_COMMAND:-l} "$@"
+    git-wrapper log --pretty=$'format:%H\t%s' "$@"
 }
 
 extractTaskIds()
@@ -92,10 +98,23 @@ extractTaskIds()
 	    "$@"
 }
 
-tally()
+extractFromLogs()
 {
     eval 'extractTaskIds' \
+	"${truncater:+|}" '"${truncater[@]}"' \
 	"${pager:+|}" '"${pager[@]}"'
+}
+
+removeCommitId()
+{
+    sed -e 's/^[[:xdigit:]]\+\t//'
+}
+
+tally()
+{
+    sort --field-separator $'\t' --key 1,1 --unique \
+	| removeCommitId \
+	| extractFromLogs
 }
 
 logAndTally()

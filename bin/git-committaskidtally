@@ -3,6 +3,8 @@ set -o pipefail
 
 ${DEBUG:+eval $(debugtrace -o $- -- "$@")}
 
+: ${GIT_COMMITTASKIDTALLY_TASKID_PATTERN:=^[[:upper:]]+-[[:digit:]]+}
+
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
@@ -86,7 +88,7 @@ extractTaskIds()
     EXTRACTMATCHES_COUNT_BEFORE_TEXT=t EXTRACTMATCHES_COUNT_PREFIX='' EXTRACTMATCHES_COUNT_SUFFIX=$'\t' EXTRACTMATCHES_NAME_PERCENTAGES_TEMPLATE=$'\\1\t\\2%' \
 	extractMatches --to concatenated --report-order "$reportOrder" --summary-only \
 	    "${extractMatchesArgs[@]}" "${extractMatchesTotalArgs[@]}" "${extractMatchesPercentageArgs[@]}" \
-	    --$matcher '(^[[:upper:]]+-[[:digit:]]+) ' -r '\1' --name tally \
+	    --$matcher "(${GIT_COMMITTASKIDTALLY_TASKID_PATTERN}) " -r '\1' --name tally \
 	    "$@"
 }
 

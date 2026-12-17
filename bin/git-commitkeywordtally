@@ -20,7 +20,8 @@ printShortUsage()
     printf 'Usage: %q %s\n' "$(basename "$1")" "$tallyArgs $logArgs [-?|-h|--help]"
     echo
     printf 'Usage: %q %s | %q %s\n' "$(basename "$1")" "--log-only $logArgs" "$(basename "$1")" "--stdin $tallyArgs"
-    printf 'Usage: git l[o] [<log-options>] [<revision-range>] [[--] <pathspec>...] | %q %s\n' "$(basename "$1")" "-stdin $tallyArgs"
+    echo
+    printf 'Usage: git l[o] [<log-options>] [<revision-range>] [[--] <pathspec>...] | %q %s\n' "$(basename "$1")" "--from-log $tallyArgs"
 }
 printUsage()
 {
@@ -53,7 +54,9 @@ HELPDESCRIPTION
 			Calculate percentages against N instead of them being
 			relative to all commits with keywords.
     --log-only		Only log to be consumed by --stdin.
-    --stdin		Read the log from stdin instead of invoking git-log.
+    --stdin		Process the log from stdin.
+    --from-log		Process commit messages from stdin instead of invoking
+			git-log ourselves.
 
 Defined keywords: $(printf '%s\n' "${keywordExpr//|/, }")
 
@@ -100,16 +103,34 @@ do
 			shift; extractMatchesTotalArgs=(--percentage-total tally- "${1:?}"); shift;;
 	--log-only)	shift; action=log;;
 	--stdin)	shift; action=tally;;
+	--from-log)	shift; action=extractFromLogs;;
 	--)		logArgs+=("$1"); shift; break;;
 	*)		logArgs+=("$1"); shift;;
     esac
 done
 set -- "${logArgs[@]}" "$@"
 
+joinWithCommitId()
+{
+    # Inner newlines are represented by Nul characters.
+    sed -n \
+	    -e '/^\f\([[:xdigit:]]\+\)\f$/!{ H; $!b; }' \
+	    -e 'x; s/^\f//; s/\f\n/\t/; s/\n\+/\d000/g; s/\d000$//; /./p'
+}
+
+unjoin()
+{
+    # Remove the commit ID and restore inner newlines from Nul characters.
+    sed \
+	-e 's/^[[:xdigit:]]\+\t//' \
+	-e 's/\d000/\n/g'
+}
+
 log()
 {
     # Use lo (including the body) as keywords can be anywhere.
-    git-wrapper ${GIT_COMMITKEYWORDTALLY_LOG_COMMAND:-lo} "$@"
+    git-wrapper log --pretty=$'format:\f%H\f\n%B' "$@" \
+	| joinWithCommitId
 }
 
 extractKeywords()
@@ -120,11 +141,18 @@ extractKeywords()
 	    "${extractMatchesArgs[@]}" "${extractMatchesTotalArgs[@]}" "${extractMatchesPercentageArgs[@]}" "${extractorArgs[@]/#--MATCHER/--$matcher}" "$@"
 }
 
-tally()
+extractFromLogs()
 {
     eval 'extractKeywords' \
 	"${truncater:+|}" '"${truncater[@]}"' \
 	"${pager:+|}" '"${pager[@]}"'
+}
+
+tally()
+{
+    sort --field-separator $'\t' --key 1,1 --unique \
+	| unjoin \
+	| extractFromLogs
 }
 
 logAndTally()

@@ -1,10 +1,12 @@
 #!/bin/bash
 
+: ${GIT_ISANCESTOR_OF_END=;}
+
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, they can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--of START-COMMIT] COMMIT [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[--of START-COMMIT [--of ...]|--of-any START-COMMIT [...] ${GIT_ISANCESTOR_OF_END} [--of-any ...]] COMMIT [-?|-h|--help]"
 }
 printUsage()
 {
@@ -18,26 +20,46 @@ printLongUsage()
     # This is the long "man page" when launched with the help argument.
     # It is printed to stdout to allow paging with 'more'.
     cat <<HELPDESCRIPTION
-Check if COMMIT is an ancestor of HEAD / START-COMMIT.
+Check if COMMIT is an ancestor of (i.e. can be reached through or is the same
+as) HEAD / START-COMMIT(s).
 HELPDESCRIPTION
     echo
     printShortUsage "$1"
     echo
     cat <<HELPTEXT
+    --of START-COMMIT	Check reachability from any START-COMMIT(s) instead of
+			HEAD.
+    --of-any START-COMMIT [...] ${GIT_ISANCESTOR_OF_END}
+			Check reachability from any START-COMMIT(s); i.e. all
+			following arguments until an argument consisting of '${GIT_ISANCESTOR_OF_END}'
+			is encountered.
+
 EXIT STATUS:
-    0	COMMIT is an ancestor of HEAD / START-COMMIT.
-    1	COMMIT is not an ancestor of HEAD / START-COMMIT.
+    0	COMMIT is an ancestor of HEAD / START-COMMIT(s).
+    1	COMMIT is not an ancestor of HEAD / START-COMMIT(s).
     2	Bad invocation, wrong or missing command-line arguments.
-    *	Internal error or failed assertion.
+    3	Internal error or failed assertion.
 HELPTEXT
 }
 
-startCommit=HEAD
+typeset -a startCommits=()
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
-	--of)		shift; startCommit="${1:?}"; shift;;
+	--of)		shift; startCommits+=("${1:?}"); shift;;
+	--of-any)	shift
+			while [ $# -gt 0 -a "$1" != "$GIT_ISANCESTOR_OF_END" ]
+			do
+			    startCommits+=("$1")
+			    shift
+			done
+			if [ $# -eq 0 ]; then
+			    echo "ERROR: --of-any must be concluded with '${GIT_ISANCESTOR_OF_END}'"; echo; printUsage "$0"
+			    exit 2
+			fi >&2
+			shift
+			;;
 	--)		shift; break;;
 	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
 	*)		break;;
@@ -48,4 +70,14 @@ if [ $# -ne 1 ]; then
     exit 2
 fi
 
-exec git merge-base --is-ancestor "${1:?}" "$startCommit"
+[ ${#startCommits[@]} -gt 0 ] || startCommits=(HEAD)
+for startCommit in "${startCommits[@]}"
+do
+    git merge-base --is-ancestor "${1:?}" "$startCommit"; status=$?
+    case $status in
+	0)  exit 0;;
+	1)  continue;;
+	*)  exit 3;;
+    esac
+done
+exit 1

@@ -6,7 +6,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, they can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "[--strict] [-p|--print] [--of START-COMMIT [--of ...]|--of-any START-COMMIT [...] ${GIT_ISANCESTOR_OF_END} [--of-any ...]] COMMIT [...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[--strict] [-p|--print [-v|--invert-match]] [--of START-COMMIT [--of ...]|--of-any START-COMMIT [...] ${GIT_ISANCESTOR_OF_END} [--of-any ...]] COMMIT [...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -31,6 +31,8 @@ HELPDESCRIPTION
 			accepted; it must be an actual ancestor.
     --print|-p		Also print (all) START-COMMIT(s) that COMMIT is ancestor
 			of.
+    --invert-match|-v	Print all START-COMMIT(s) that COMMIT is NOT ancestor
+			of.
     --of START-COMMIT	Check reachability from any START-COMMIT(s) instead of
 			HEAD.
     --of-any START-COMMIT [...] ${GIT_ISANCESTOR_OF_END}
@@ -47,14 +49,17 @@ HELPTEXT
 }
 
 isStrict=
-action=found
+isPrint=
+isInvertMatch=
 typeset -a startCommits=()
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
 	--strict)	shift; isStrict=t;;
-	--print|-p)	shift; action=print;;
+	--print|-p)	shift; isPrint=t;;
+	--invert-match|-v)
+			shift; isInvertMatch=t;;
 	--of)		shift; startCommits+=("${1:?}"); shift;;
 	--of-any)	shift
 			while [ $# -gt 0 -a "$1" != "$GIT_ISANCESTOR_OF_END" ]
@@ -77,6 +82,16 @@ if [ $# -ne 1 ]; then
     printUsage "$0" >&2
     exit 2
 fi
+action=found
+antiAction=:
+if [ "$isPrint" ]; then
+    if [ "$isInvertMatch" ]; then
+	action=:
+	antiAction=print
+    else
+	action=print
+    fi
+fi
 
 found()
 {
@@ -95,10 +110,15 @@ for startCommit in "${startCommits[@]}"
 do
     git merge-base --is-ancestor "${1:?}" "$startCommit"; status=$?
     case $status in
-	0)  [ ! "$isStrict" ] || [ "$1" != "$startCommit" ] || ! git-equals "$1" "$startCommit" || continue
-	    $action "$startCommit"
+	0)  if [ "$isStrict" ] \
+		&& { [ "$1" = "$startCommit" ] || git-equals "$1" "$startCommit"; }
+	    then
+		$antiAction "$startCommit"
+	    else
+		$action "$startCommit"
+	    fi
 	    ;;
-	1)  continue;;
+	1)  $antiAction "$startCommit";;
 	*)  exit 3;;
     esac
 done

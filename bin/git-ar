@@ -213,6 +213,15 @@ readTags()
 
 ${DEBUG:+eval $(debugtrace --point main -o $- --)}
 
+[ ! "$isLocal" ] \
+    || readTags local git-tagtype
+
+[ ! "$isAllRemotes" ] || readarray -t remotes < <(git remote)
+for remote in "${remotes[@]}"
+do
+    readTags "$remote" git-rtagtype "$remote"
+done
+
 if [ ! "$isLocal" ] && [ ! "$isAllRemotes" ] && [ ${#remotes[@]} -eq 0 ]; then
     addBranches git-abr
 
@@ -231,15 +240,6 @@ else
 	done
     fi
 fi
-
-[ ! "$isLocal" ] \
-    || readTags local git-tagtype
-
-[ ! "$isAllRemotes" ] || readarray -t remotes < <(git remote)
-for remote in "${remotes[@]}"
-do
-    readTags "$remote" git-rtagtype "$remote"
-done
 
 if [ ${#branches[@]} -eq 0 -a ${#tags[@]} -eq 0 ]; then
     echo >&2 'ERROR: No branches or tags found.'

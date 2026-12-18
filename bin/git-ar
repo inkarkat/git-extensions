@@ -12,7 +12,7 @@ getShortUsage()
 	local hadTopic=
 	case "$1" in
 	    ''|output)
-		printf %s "${usageSep}${hadTopic:+ }" '[-u|--unique]'; hadTopic=t;;&
+		printf %s "${usageSep}${hadTopic:+ }" '[-u|--unique|--skip-contained]'; hadTopic=t;;&
 	    ''|sources)
 		printf %s "${usageSep}${hadTopic:+ }" '[--local|-r|(--remote REMOTE [--remote ...])]'; hadTopic=t;;&
 	    ''|filter)
@@ -35,6 +35,8 @@ getLongUsage()
     --unique|-u		Omit branches and tags that reference another branch or
 			tag that is already listed. Every line represents a
 			unique commit.
+    --skip-contained	Omit references that are reachable from another
+			reference. Implies --unique.
 HELPTEXT
 		hadTopic=t
 		;;&
@@ -90,6 +92,7 @@ HELPDESCRIPTION
 }
 
 isUniqueRefs=
+isSkipContainedRefs=
 tagType=all
 typeset -a tagtypeArgs=()
 isLocal=
@@ -133,6 +136,8 @@ do
 			;;
 
 	--unique|-u)	shift; isUniqueRefs=t; option output;;
+	--skip-contained)
+			shift; isSkipContainedRefs=t; isUniqueRefs=t; option output;;
 
 	--local)	shift; isLocal=t; option sources;;
 	-r)		shift; isAllRemotes=t; option sources;;
@@ -168,6 +173,7 @@ typeset -A seenRefs=()
 isAcceptRef()
 {
     [ ! "$isUniqueRefs" ] || [ ! "${seenRefs["$ref"]}" ] || return 1
+    [ ! "$isSkipContainedRefs" ] || ! git-isancestor --of-any "${!seenRefs[@]}" "${GIT_ISANCESTOR_OF_END-;}" "$ref" || return 1
     seenRefs["$ref"]=t
     return 0
 }
@@ -250,6 +256,14 @@ if [ ${#branches[@]} -eq 0 -a ${#tags[@]} -eq 0 ]; then
     exit 1
 fi
 
+typeset allRefs=("${branches[@]}" "${tags[@]}")
+if [ "$isSkipContainedRefs" ]; then
+    for ref in "${allRefs[@]}"
+    do
+	readarray -t allRefs < <(git-isparent --strict --print --invert-match --of-any "${allRefs[@]}" "${GIT_ISANCESTOR_OF_END-;}" "$ref")
+    done
+fi
+
 typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
-eval 'printf %s\\n "${branches[@]}" "${tags[@]}"' \
+eval 'printf %s\\n "${allRefs[@]}"' \
     "${pager:+|}" '"${pager[@]}"'

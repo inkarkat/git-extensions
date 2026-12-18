@@ -6,7 +6,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, they can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "[-p|--print] [--of START-COMMIT [--of ...]|--of-any START-COMMIT [...] ${GIT_ISANCESTOR_OF_END} [--of-any ...]] COMMIT [...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[--strict] [-p|--print] [--of START-COMMIT [--of ...]|--of-any START-COMMIT [...] ${GIT_ISANCESTOR_OF_END} [--of-any ...]] COMMIT [...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -27,6 +27,8 @@ HELPDESCRIPTION
     printShortUsage "$1"
     echo
     cat <<HELPTEXT
+    --strict		A COMMIT that is identical to any START-COMMIT is not
+			accepted; it must be an actual ancestor.
     --print|-p		Also print (all) START-COMMIT(s) that COMMIT is ancestor
 			of.
     --of START-COMMIT	Check reachability from any START-COMMIT(s) instead of
@@ -44,12 +46,14 @@ EXIT STATUS:
 HELPTEXT
 }
 
+isStrict=
 action=found
 typeset -a startCommits=()
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
+	--strict)	shift; isStrict=t;;
 	--print|-p)	shift; action=print;;
 	--of)		shift; startCommits+=("${1:?}"); shift;;
 	--of-any)	shift
@@ -91,7 +95,9 @@ for startCommit in "${startCommits[@]}"
 do
     git merge-base --is-ancestor "${1:?}" "$startCommit"; status=$?
     case $status in
-	0)  $action "$startCommit";;
+	0)  [ ! "$isStrict" ] || [ "$1" != "$startCommit" ] || ! git-equals "$1" "$startCommit" || continue
+	    $action "$startCommit"
+	    ;;
 	1)  continue;;
 	*)  exit 3;;
     esac

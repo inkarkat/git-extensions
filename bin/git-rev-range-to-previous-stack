@@ -92,11 +92,11 @@ if [ -z "$previousStackedBranch" ]; then
 fi
 
 previousStackedBranchAncestorRef=
-if ! git merge-base --is-ancestor "$previousStackedBranch" "$branchName" 2>/dev/null; then
+if ! git is-ancestor --of "$branchName" "$previousStackedBranch" 2>/dev/null; then
     for ((reflogCount = 1;; reflogCount++))
     do
 	previousStackedBranchAncestorRef="${previousStackedBranch}@{${reflogCount}}"
-	git merge-base --is-ancestor "$previousStackedBranchAncestorRef" "$branchName" 2>/dev/null
+	git is-ancestor --of "$branchName" "$previousStackedBranchAncestorRef" 2>/dev/null
 	case $? in
 	    0)  # Found an ancestor; stop searching.
 		printf >&2 'Note: %s has diverged and is not an ancestor of %s any longer, but an ancestor was found in the reflog.\n' "$previousStackedBranch" "$branchName"

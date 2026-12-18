@@ -89,29 +89,6 @@ HELPDESCRIPTION
     getLongUsage ''
 }
 
-typeset -A seenRefs=()
-typeset branches=()
-typeset -A seenBranches=()
-addBranches()
-{
-    local branch; while IFS=$'\n' read -r branch
-    do
-	[ ! "${seenBranches["$branch"]}" ] || continue
-	seenBranches["$branch"]=t
-
-	local ref; if ! ref="$(git-commitid --no-error -- "$branch")" \
-	    || [ -z "$ref" ]
-	then
-	    printf >&2 "Warning: Could not find commit for branch '%s'\\n" "$branch"
-	    continue
-	fi
-
-	[ ! "$isUniqueRefs" ] || [ ! "${seenRefs["$ref"]}" ] || continue
-	seenRefs["$ref"]=t
-	branches+=("$branch")
-    done < <("$@" "${branchArgs[@]}")
-}
-
 isUniqueRefs=
 tagType=all
 typeset -a tagtypeArgs=()
@@ -186,6 +163,30 @@ if [ $# -ne 0 ]; then
     printUsage "$0" >&2
     exit 2
 fi
+
+typeset -A seenRefs=()
+
+typeset branches=()
+typeset -A seenBranches=()
+addBranches()
+{
+    local branch; while IFS=$'\n' read -r branch
+    do
+	[ ! "${seenBranches["$branch"]}" ] || continue
+	seenBranches["$branch"]=t
+
+	local ref; if ! ref="$(git-commitid --no-error -- "$branch")" \
+	    || [ -z "$ref" ]
+	then
+	    printf >&2 "Warning: Could not find commit for branch '%s'\\n" "$branch"
+	    continue
+	fi
+
+	[ ! "$isUniqueRefs" ] || [ ! "${seenRefs["$ref"]}" ] || continue
+	seenRefs["$ref"]=t
+	branches+=("$branch")
+    done < <("$@" "${branchArgs[@]}")
+}
 
 typeset -a tags=()
 typeset -A seenTags=()

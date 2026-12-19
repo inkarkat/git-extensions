@@ -132,7 +132,8 @@ revert@(g|changed|touched|commit@(g|changed|touched))|\
 detach@(g|changed|touched)|\
 commitage|datediff|churn?(st|i|I|samefiles)|\
 @(who@(@(created|lasttouched|did|contributed|what)?(overtime|overweeks|overmonths|overyears)|owns|when|first|last)|@(mine|others|team)@(when|first|last))?(st|i|I|samefiles)|who@(g|changed|touched)|whodidf|\
-subchanges|superchanges|subrevl@(?(o)g|c)\
+subchanges|superchanges|subrevl@(?(o)g|c)|\
+similarcommits\
 )
 	branchWithRangeCommand "$gitCommand" "$@";;
 

@@ -1,28 +1,31 @@
 #!/bin/bash
 
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
 LONGUSAGE=
 printLongUsage()
 {
     # This is the long "man page" when launched with the help argument.
     # It is printed to stdout to allow paging with 'more'.
     printf 'Usage: %q %s\n' "$(basename "$1")" '... [--] RANGE1 RANGE2 [--] [<pathspec>...] [-?|-h|--help]'
+    printf 'Usage: git l [<log-options>] [--] [<pathspec>...] | %q %s\n' "$(basename "$1")" '... [--] - RANGE [--] [<pathspec>...] [-?|-h|--help]'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
-Print the titles of commits in RANGE1 and RANGE2 that look similar (based on
-identical commit message titles).
+Print the titles of commits in RANGE1 and RANGE2 / input and RANGE that look
+similar (based on identical commit message titles).
 HELPTEXT
     $LONGUSAGE echo
     printf 'Usage: %q %s\n' "$(basename "$1")" '...'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
-Count the titles of commits in RANGE1 and RANGE2 that look similar.
+Count the titles of commits in both ranges that look similar.
 HELPTEXT
     $LONGUSAGE echo
     printf 'Usage: %q %s\n' "$(basename "$1")" '-c|--count ...'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
-Test whether the number of commits in RANGE1 and RANGE2 that look similar is
-greater / smaller than N.
+Test whether the number of commits in both ranges that look similar is greater /
+smaller than N.
 HELPTEXT
     $LONGUSAGE echo
     printf 'Usage: %q %s\n' "$(basename "$1")" "$(count --get-short-usage compare 2>/dev/null) ..."
@@ -40,6 +43,9 @@ printUsage()
 }
 
 typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
+range1=
+range2=
+useTwoRanges=t
 typeset -a counter=()
 while [ $# -ne 0 ]
 do
@@ -52,6 +58,7 @@ do
 	--greater|--smaller|-lt|-le|-eq|-ne|-ge|-gt)
 			counter=(count "$1" "$2"); pager=(); shift; shift;;
 	--)		shift; break;;
+	-)		shift; useTwoRanges=;;
 	-*)		if argCount=$(count --understand-for compare --understands "$@"); then
 			    [ ${#counter[@]} -gt 0 ] || counter=(count)
 			    counter+=("${@:1:argCount}")
@@ -63,23 +70,40 @@ do
 			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
 			fi
 			;;
+	*..*)		if [ -z "$range1" ]; then
+			    range1="$1"; shift
+			elif [ -z "$range2" ] && [ "$useTwoRanges" ]; then
+			    range2="$1"; shift
+			else
+			    { echo "ERROR: Unexpected additional range \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			fi
+			;;
 	*)		break;;
     esac
 done
-if [ $# -lt 2 ]; then
-    printUsage "$0" >&2
-    exit 2
+if [ -z "$range1" ]; then
+    if [ $# -eq 0 ]; then
+	printUsage "$0"
+	exit 2
+    fi >&2
+    range1="$1"; shift
 fi
-range1="$1"; shift
-range2="$1"; shift
+if [ "$useTwoRanges" ] && [ -z "$range2" ]; then
+    if [ $# -eq 0 ]; then
+	printUsage "$0"
+	exit 2
+    fi >&2
+    range2="$1"; shift
+fi
 
 obtainSimilarCommits()
 {
     comm -12 \
-	<(git l "$range1" "$@" | sort --unique) \
-	<(git l "$range2" "$@" | sort --unique)
+	<(git l $range1 "$@" | sort --unique) \
+	<(eval "${useTwoRanges:+git l \$range2 \"\$@\" |} sort --unique")
 }
 
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
 eval 'obtainSimilarCommits' \
     "${counter:+|}" '"${counter[@]}"' \
     "${pager:+|}" '"${pager[@]}"'

@@ -631,49 +631,49 @@ parseCommand()
 		# Translate e.g. countsleaderboardmine to "git countsmine".
 		# This way, all filters supplied by my various variants can be used.
 		countCommand="counts${1#countsleaderboard}"; shift
-		countsleaderboardExtension '' "$countCommand" "$@"
+		countsleaderboardExtension --unique "$countCommand" "$@"
 		;;
 	# Synthesized new command variants of existing commands that support appended
 	# filters (like *mine).
 	    counts*)
 		countCommand="count${1#counts}"; shift
-		repodoLogonlyStdinExtension '' git-count "$countCommand" "$@"
+		repodoLogonlyStdinExtension --unique git-count "$countCommand" "$@"
 		;;
 	    countmaxdaycommitsall*)
 		countCommand="countmaxdaycommits${1#countmaxdaycommitsall}"; shift
-		repodoLogonlyStdinExtension '' git-countmaxdaycommits "$countCommand" "$@"
+		repodoLogonlyStdinExtension --unique git-countmaxdaycommits "$countCommand" "$@"
 		;;
 	    commitsperdayall*)
 		countCommand="commitsperday${1#commitsperdayall}"; shift
-		repodoLogonlyStdinExtension '' git-commitsperday "$countCommand" "$@"
+		repodoLogonlyStdinExtension --unique git-commitsperday "$countCommand" "$@"
 		;;
 	    commitages)
 		shift
-		repodoLogonlyStdinExtension '' git-commitage commitage "$@"
+		repodoLogonlyStdinExtension --unique git-commitage commitage "$@"
 		;;
 	    @(who|*)@(when|first|last)all?(st|i|I|samefiles))
 		whowhenCommand="${1/all/}"; shift
-		repodoLogonlyStdinExtension '' "git-wrapper $whowhenCommand" "$whowhenCommand" "$@"
+		repodoLogonlyStdinExtension --unique "git-wrapper $whowhenCommand" "$whowhenCommand" "$@"
 		;;
 	    commit@(keyword|taskid)tallies*)
 		tallyCommand="${1%tallies*}tally"; logonlyCommand="${1/tallies/tally}"; shift
-		repodoLogonlyStdinExtension '' "git-$tallyCommand" "$logonlyCommand" "$@"
+		repodoLogonlyStdinExtension --unique "git-$tallyCommand" "$logonlyCommand" "$@"
 		;;
 	    churnall*)
 		logonlyCommand="churn${1#churnall}"; shift
-		repodoLogonlyStdinExtension '' git-churn "$logonlyCommand" "$@"
+		repodoLogonlyStdinExtension --unique git-churn "$logonlyCommand" "$@"
 		;;
 	    activityall*)
 		activityCommand="${1/all/}"; shift
-		repodoLogonlyStdinExtension '' "git-wrapper $activityCommand" "$activityCommand" "$@"
+		repodoLogonlyStdinExtension --unique "git-wrapper $activityCommand" "$activityCommand" "$@"
 		;;
 	    logs-distribution*)
 		logDistributionCommand="logdistribution${1#logs-distribution}"; shift
-		repodoLogonlyStdinExtension '' git-logdistribution "$logDistributionCommand" "$@"
+		repodoLogonlyStdinExtension --unique git-logdistribution "$logDistributionCommand" "$@"
 		;;
 	    turmoilall*)
 		logonlyCommand="turmoil${1#turmoilall}"; shift
-		repodoLogonlyStdinExtension '' git-turmoil "$logonlyCommand" "$@"
+		repodoLogonlyStdinExtension --unique git-turmoil "$logonlyCommand" "$@"
 		;;
 	    br-lifetimesbyeach)
 		shift
@@ -685,7 +685,7 @@ parseCommand()
 		;;
 	    br-lifetimes*)
 		brLifetimesCommand="brlifetimes${1#br-lifetimes}"; shift
-		repodoLogonlyStdinExtension '' git-brlifetimes "$brLifetimesCommand" "$@"
+		repodoLogonlyStdinExtension --skip-contained git-brlifetimes "$brLifetimesCommand" "$@"
 		;;
 	    logs-msgstatbyeach)
 		shift
@@ -697,7 +697,7 @@ parseCommand()
 		;;
 	    logs-msgstat*)
 		logsMsgStatCommand="logmsgstat${1#logs-msgstat}"; shift
-		repodoLogonlyStdinExtension '' git-logmsgstat "$logsMsgStatCommand" "$@"
+		repodoLogonlyStdinExtension --unique git-logmsgstat "$logsMsgStatCommand" "$@"
 		;;
 	    prs-reviewdurationbyeach)
 		shift
@@ -719,58 +719,58 @@ parseCommand()
 			countsleaderboard*)
 			    # Synthesized new command.
 			    countCommand="$1 counts${2#countsleaderboard}"; shift; shift
-			    countsleaderboardExtension '' "$countCommand" "$@"
+			    countsleaderboardExtension --unique "$countCommand" "$@"
 			    set --
 			    ;;
 		    # Synthesized new command variants of existing commands that support appended
 		    # filters (like *mine).
 			counts*)
 			    countCommand="$1 count${2#counts}"; shift; shift
-			    repodoLogonlyStdinExtension '' git-count "$countCommand" "$@"
+			    repodoLogonlyStdinExtension --unique git-count "$countCommand" "$@"
 			    set --
 			    ;;
 			countmaxdaycommitsall*)
 			    countCommand="$1 countmaxdaycommits${2#countmaxdaycommitsall}"; shift; shift
-			    repodoLogonlyStdinExtension '' git-countmaxdaycommits "$countCommand" "$@"
+			    repodoLogonlyStdinExtension --unique git-countmaxdaycommits "$countCommand" "$@"
 			    set --
 			    ;;
 			commitsperdayall*)
 			    countCommand="$1 commitsperday${2#commitsperdayall}"; shift; shift
-			    repodoLogonlyStdinExtension '' git-commitsperday "$countCommand" "$@"
+			    repodoLogonlyStdinExtension --unique git-commitsperday "$countCommand" "$@"
 			    set --
 			    ;;
 			commitages)
 			    countCommand="$1 commitage"; shift; shift
-			    repodoLogonlyStdinExtension '' git-commitage "$countCommand" "$@"
+			    repodoLogonlyStdinExtension --unique git-commitage "$countCommand" "$@"
 			    set --
 			    ;;
 			@(who|*)@(when|first|last)all?(st|i|I|samefiles))
 			    tallyCommand="${2/all/}"; logonlyCommand="$1 $tallyCommand"; shift; shift
-			    repodoLogonlyStdinExtension '' "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
+			    repodoLogonlyStdinExtension --unique "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			commit@(keyword|taskid)tallies*)
 			    tallyCommand="${2%tallies*}tally"; logonlyCommand="$1 ${2/tallies/tally}"; shift; shift
-			    repodoLogonlyStdinExtension '' "git-$tallyCommand" "$logonlyCommand" "$@"
+			    repodoLogonlyStdinExtension --unique "git-$tallyCommand" "$logonlyCommand" "$@"
 			    ;;
 			churnall*)
 			    logonlyCommand="$1 churn${2#churnall}"; shift; shift
-			    repodoLogonlyStdinExtension '' git-churn "$logonlyCommand" "$@"
+			    repodoLogonlyStdinExtension --unique git-churn "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			activityall*)
 			    tallyCommand="${2/all/}"; logonlyCommand="$1 $tallyCommand"; shift; shift
-			    repodoLogonlyStdinExtension '' "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
+			    repodoLogonlyStdinExtension --unique "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			logs-distribution*)
 			    logDistributionCommand="$1 logdistribution${2#logs-distribution}"; shift; shift
-			    repodoLogonlyStdinExtension '' git-logdistribution "$logDistributionCommand" "$@"
+			    repodoLogonlyStdinExtension --unique git-logdistribution "$logDistributionCommand" "$@"
 			    set --
 			    ;;
 			turmoilall*)
 			    logonlyCommand="$1 turmoil${2#turmoilall}"; shift; shift
-			    repodoLogonlyStdinExtension '' git-turmoil "$logonlyCommand" "$@"
+			    repodoLogonlyStdinExtension --unique git-turmoil "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			br-lifetimesbyeach)
@@ -785,7 +785,7 @@ parseCommand()
 			    ;;
 			br-lifetimes*)
 			    brLifetimesCommand="$1 brlifetimes${2#br-lifetimes}"; shift; shift
-			    repodoLogonlyStdinExtension '' git-brlifetimes "$brLifetimesCommand" "$@"
+			    repodoLogonlyStdinExtension --unique git-brlifetimes "$brLifetimesCommand" "$@"
 			    set --
 			    ;;
 			logs-msgstatbyeach)
@@ -800,7 +800,7 @@ parseCommand()
 			    ;;
 			logs-msgstat*)
 			    logsMsgStatCommand="$1 logmsgstat${2#logs-msgstat}"; shift; shift
-			    repodoLogonlyStdinExtension '' git-logmsgstat "$logsMsgStatCommand" "$@"
+			    repodoLogonlyStdinExtension --unique git-logmsgstat "$logsMsgStatCommand" "$@"
 			    set --
 			    ;;
 			# no br-variant form of prs-reviewdurationbyeach

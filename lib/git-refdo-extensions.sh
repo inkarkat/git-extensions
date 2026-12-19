@@ -259,53 +259,53 @@ parseCommand()
 		# Translate e.g. countsleaderboardmine to "git countmine".
 		# This way, all filters supplied by my various variants can be used.
 		countCommand="count${1#countsleaderboard}"; shift
-		countsleaderboardExtension '' "$countCommand" "$@"
+		countsleaderboardExtension --unique "$countCommand" "$@"
 		;;
 	# Synthesized new command variants of existing commands that support appended
 	# filters (like *mine).
 	    counts*)
 		countCommand="count${1#counts}"; shift
-		logonlyStdinExtension '' git-count "$countCommand" "$@"
+		logonlyStdinExtension --unique git-count "$countCommand" "$@"
 		;;
 	    countmaxdaycommitsall*)
 		countCommand="countmaxdaycommits${1#countmaxdaycommitsall}"; shift
-		logonlyStdinExtension '' git-countmaxdaycommits "$countCommand" "$@"
+		logonlyStdinExtension --unique git-countmaxdaycommits "$countCommand" "$@"
 		;;
 	    commitsperdayall*)
 		countCommand="commitsperday${1#commitsperdayall}"; shift
-		logonlyStdinExtension '' git-commitsperday "$countCommand" "$@"
+		logonlyStdinExtension --unique git-commitsperday "$countCommand" "$@"
 		;;
 	    commitages)
 		shift
-		logonlyStdinExtension '' git-commitage commitage "$@"
+		logonlyStdinExtension --unique git-commitage commitage "$@"
 		;;
 	    @(who|*)@(when|first|last)all?(st|i|I|samefiles))
 		whowhenCommand="${1/all/}"; shift
-		logonlyStdinExtension '' "git-wrapper $whowhenCommand" "$whowhenCommand" "$@"
+		logonlyStdinExtension --unique "git-wrapper $whowhenCommand" "$whowhenCommand" "$@"
 		;;
 	    commit@(keyword|taskid)tallies*)
 		logonlyCommand="${1/tallies/tally}"; tallyCommand="${1%tallies*}tally"; shift
-		logonlyStdinExtension '' "git-$tallyCommand" "$logonlyCommand" "$@"
+		logonlyStdinExtension --unique "git-$tallyCommand" "$logonlyCommand" "$@"
 		;;
 	    churnall*)
 		logonlyCommand="churn${1#churnall}"; shift
-		logonlyStdinExtension '' git-churn "$logonlyCommand" "$@"
+		logonlyStdinExtension --unique git-churn "$logonlyCommand" "$@"
 		;;
 	    activityall*)
 		activityCommand="${1/all/}"; shift
-		logonlyStdinExtension '' "git-wrapper $activityCommand" "$activityCommand" "$@"
+		logonlyStdinExtension --unique "git-wrapper $activityCommand" "$activityCommand" "$@"
 		;;
 	    logs-distribution*)
 		logDistributionCommand="logdistribution${1#logs-distribution}"; shift
-		logonlyStdinExtension '' git-logdistribution "$logDistributionCommand" "$@"
+		logonlyStdinExtension --unique git-logdistribution "$logDistributionCommand" "$@"
 		;;
 	    turmoilall*)
 		logonlyCommand="turmoil${1#turmoilall}"; shift
-		logonlyStdinExtension '' git-turmoil "$logonlyCommand" "$@"
+		logonlyStdinExtension --unique git-turmoil "$logonlyCommand" "$@"
 		;;
 	    br-lifetimesbyeach)
 		shift
-		byEachCommandExtension '' GIT_BRLIFETIMESBYEACH git-brlifetimesbyeach br-lifetimes "$@"
+		byEachCommandExtension --skip-contained GIT_BRLIFETIMESBYEACH git-brlifetimesbyeach br-lifetimes "$@"
 		;;
 	    br-lifetimes*over*)
 		brLifetimesCommand="git-wrapper br${1#br-}"; shift
@@ -313,11 +313,11 @@ parseCommand()
 		;;
 	    br-lifetimes*)
 		brLifetimesCommand="brlifetimes${1#br-lifetimes}"; shift
-		logonlyStdinExtension '' git-brlifetimes "$brLifetimesCommand" "$@"
+		logonlyStdinExtension --skip-contained git-brlifetimes "$brLifetimesCommand" "$@"
 		;;
 	    logs-msgstatbyeach)
 		shift
-		byEachCommandExtension '' GIT_LOGMSGSTATBYEACH git-logmsgstatbyeach logs-msgstat "$@"
+		byEachCommandExtension --unique GIT_LOGMSGSTATBYEACH git-logmsgstatbyeach logs-msgstat "$@"
 		;;
 	    logs-msgstat*over*)
 		logMsgStatCommand="git-wrapper log${1#logs-}"; shift
@@ -325,7 +325,7 @@ parseCommand()
 		;;
 	    logs-msgstat*)
 		logsMsgStatCommand="logmsgstat${1#logs-msgstat}"; shift
-		logonlyStdinExtension '' git-logmsgstat "$logsMsgStatCommand" "$@"
+		logonlyStdinExtension --unique git-logmsgstat "$logsMsgStatCommand" "$@"
 		;;
 	    *)
 		if git-br-variants --bare |  grep --quiet --fixed-strings --line-regexp "$1"; then
@@ -333,63 +333,63 @@ parseCommand()
 			countsleaderboard*)
 			    # Synthesized new command.
 			    countCommand="$1 count${2#countsleaderboard}"; shift; shift
-			    countsleaderboardExtension '' "$countCommand" "$@"
+			    countsleaderboardExtension --unique "$countCommand" "$@"
 			    set --
 			    ;;
 		    # Synthesized new command variants of existing commands that support appended
 		    # filters (like *mine).
 			counts*)
 			    countCommand="$1 count${2#counts}"; shift; shift
-			    logonlyStdinExtension '' git-count "$countCommand" "$@"
+			    logonlyStdinExtension --unique git-count "$countCommand" "$@"
 			    set --
 			    ;;
 			countmaxdaycommitsall*)
 			    countCommand="$1 countmaxdaycommits${2#countmaxdaycommitsall}"; shift; shift
-			    logonlyStdinExtension '' git-countmaxdaycommits "$countCommand" "$@"
+			    logonlyStdinExtension --unique git-countmaxdaycommits "$countCommand" "$@"
 			    set --
 			    ;;
 			commitsperdayall*)
 			    countCommand="$1 commitsperday${2#commitsperdayall}"; shift; shift
-			    logonlyStdinExtension '' git-commitsperday "$countCommand" "$@"
+			    logonlyStdinExtension --unique git-commitsperday "$countCommand" "$@"
 			    set --
 			    ;;
 			commitages)
 			    countCommand="$1 commitage"; shift; shift
-			    logonlyStdinExtension '' git-commitage "$countCommand" "$@"
+			    logonlyStdinExtension --unique git-commitage "$countCommand" "$@"
 			    set --
 			    ;;
 			@(who|*)@(when|first|last)all?(st|i|I|samefiles))
 			    tallyCommand="${2/all/}"; logonlyCommand="$1 $tallyCommand"; shift; shift
-			    logonlyStdinExtension '' "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
+			    logonlyStdinExtension --unique "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			commit@(keyword|taskid)tallies*)
 			    tallyCommand="${2%tallies*}tally"; logonlyCommand="$1 ${2/tallies/tally}"; shift; shift
-			    logonlyStdinExtension '' "git-$tallyCommand" "$logonlyCommand" "$@"
+			    logonlyStdinExtension --unique "git-$tallyCommand" "$logonlyCommand" "$@"
 			    ;;
 			churnall*)
 			    logonlyCommand="$1 churn${2#churnall}"; shift; shift
-			    logonlyStdinExtension '' git-churn "$logonlyCommand" "$@"
+			    logonlyStdinExtension --unique git-churn "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			activityall*)
 			    tallyCommand="${2/all/}"; logonlyCommand="$1 $tallyCommand"; shift; shift
-			    logonlyStdinExtension '' "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
+			    logonlyStdinExtension --unique "git-wrapper $tallyCommand" "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			logs-distribution*)
 			    logDistributionCommand="$1 logdistribution${2#logs-distribution}"; shift; shift
-			    logonlyStdinExtension '' git-logdistribution "$logDistributionCommand" "$@"
+			    logonlyStdinExtension --unique git-logdistribution "$logDistributionCommand" "$@"
 			    set --
 			    ;;
 			turmoilall*)
 			    logonlyCommand="$1 turmoil${2#turmoilall}"; shift; shift
-			    logonlyStdinExtension '' git-turmoil "$logonlyCommand" "$@"
+			    logonlyStdinExtension --unique git-turmoil "$logonlyCommand" "$@"
 			    set --
 			    ;;
 			br-lifetimesbyeach)
 			    brLifetimesSynthesizedCommand="$1 br-lifetimes"; shift; shift
-			    byEachCommandExtension '' GIT_BRLIFETIMESBYEACH git-brlifetimesbyeach "$brLifetimesSynthesizedCommand" "$@"
+			    byEachCommandExtension --unique GIT_BRLIFETIMESBYEACH git-brlifetimesbyeach "$brLifetimesSynthesizedCommand" "$@"
 			    ;;
 			br-lifetimes*over*)
 			    brLifetimesCommand="git-wrapper br${2#br-}"
@@ -399,12 +399,12 @@ parseCommand()
 			    ;;
 			br-lifetimes*)
 			    brLifetimesCommand="$1 brlifetimes${2#br-lifetimes}"; shift; shift
-			    logonlyStdinExtension '' git-brlifetimes "$brLifetimesCommand" "$@"
+			    logonlyStdinExtension --unique git-brlifetimes "$brLifetimesCommand" "$@"
 			    set --
 			    ;;
 			logs-msgstatbyeach)
 			    logMsgStatSynthesizedCommand="$1 logs-msgstat"; shift; shift
-			    byEachCommandExtension '' GIT_LOGMSGSTATBYEACH git-logmsgstatbyeach "$logMsgStatSynthesizedCommand" "$@"
+			    byEachCommandExtension --unique GIT_LOGMSGSTATBYEACH git-logmsgstatbyeach "$logMsgStatSynthesizedCommand" "$@"
 			    ;;
 			logs-msgstat*over*)
 			    logMsgStatCommand="git-wrapper log${2#logs-}"
@@ -414,7 +414,7 @@ parseCommand()
 			    ;;
 			logs-msgstat*)
 			    logsMsgStatCommand="$1 logmsgstat${2#logs-msgstat}"; shift; shift
-			    logonlyStdinExtension '' git-logmsgstat "$logsMsgStatCommand" "$@"
+			    logonlyStdinExtension --unique git-logmsgstat "$logsMsgStatCommand" "$@"
 			    set --
 			    ;;
 		    esac

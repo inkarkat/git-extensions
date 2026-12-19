@@ -260,7 +260,7 @@ repodoLogonlyStdinExtension()
     wcdoArgs+=(--no-header --skip-files --no-git-color --separate-errors)
     # Note: Using --wrapper-exec to the user can still supply git-reporefdo
     # arguments (like --local).
-    args=(reporefdo --no-header --no-git-color $refdoAdditionalArgs --wrapper-exec $logonlyGitCommand --log-only "${GIT_REFDO_REVISION_MARKER:-{\}}" "${GIT_REFDO_EXEC_END:-;}" "$@")
+    args=(reporefdo --no-header --no-git-color $refdoAdditionalArgs --wrapper-exec $logonlyGitCommand --log-only "${GIT_REFDO_REVISION_MARKER:-{\}}" "${GIT_REFDO_EXEC_END-;}" "$@")
     accumulationCommand=($stdinCommand --stdin "$@")
 }
 

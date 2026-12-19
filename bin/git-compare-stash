@@ -8,7 +8,7 @@ printShortUsage()
     printf 'Usage: %q %s\n' "$(basename "$1")" '... --selected [--select N [--select ...]|N [M ...]] [--] [<pathspec>...] ...'
     echo
     printf 'Usage: GIT_COMPARE_CHECK_COMMAND=CMD|GIT_CHECK_COMMAND=CMD %q %s\n' "$(basename "$1")" '...'
-    printf 'Usage: %q %s\n' "$(basename "$1")" "... -c|--command \"CHECK-COMMANDLINE\" [-c ...] | --exec SIMPLECOMMAND [...] ${COMPARERUNS_EXEC_END:-;} [--exec ...] | [--] SIMPLECOMMAND [...]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "... -c|--command \"CHECK-COMMANDLINE\" [-c ...] | --exec SIMPLECOMMAND [...] ${COMPARERUNS_EXEC_END-;} [--exec ...] | [--] SIMPLECOMMAND [...]"
     printf 'Usage: echo CHECK-COMMANDLINES | %q %s\n' "$(basename "$1")" "... [--bare|$(runWithPrompt --get-short-usage 2>/dev/null)] - ..."
     printf 'Usage: %q %s - <<EOF\n  CHECK-COMMANDLINE\n...\nEOF\n' "$(basename "$1")" '...'
 }
@@ -188,22 +188,22 @@ if [ "$isPatch" ] || [ "$GIT_COMPARESTASH_STASH_IS_PARTIAL" ]; then
 		--message "complete snapshot for git-compare-stash to $(git log --pretty=format:'%h %s' --max-count 1)"
 		"${stashArgs[@]}" "${stashQuietArg[@]}"
 		${filespecs:+--} "${filespecs[@]}"
-	    "${COMPARERUNS_EXEC_END:-;}"
+	    "${COMPARERUNS_EXEC_END-;}"
 	--setup-exec ${GIT_COMPARESTASH_STASH_COMMAND:-git stash} push
 		${isPatch:+--patch}
 		--message "selected hunks for git-compare-stash to $(git log --pretty=format:'%h %s' --max-count 1)"
 		"${stashArgs[@]}" "${stashQuietArg[@]}"
 		${filespecs:+--} "${filespecs[@]}"
-	    "${COMPARERUNS_EXEC_END:-;}"
+	    "${COMPARERUNS_EXEC_END-;}"
     )
 
     # First drop the stashed hunks, wipe the left-behind declined hunks, and then
     # restore the complete file contents from the first snapshot stash. This is
     # guaranteed to work.
     typeset -a resetArgs=(
-	--reset-exec git stash drop --quiet "${COMPARERUNS_EXEC_END:-;}"
-	--reset-exec git-wipe --force -- "${filespecs[@]}" "${COMPARERUNS_EXEC_END:-;}"
-	--reset-exec git stash pop --index "${stashQuietArg[@]}" "${COMPARERUNS_EXEC_END:-;}"
+	--reset-exec git stash drop --quiet "${COMPARERUNS_EXEC_END-;}"
+	--reset-exec git-wipe --force -- "${filespecs[@]}" "${COMPARERUNS_EXEC_END-;}"
+	--reset-exec git stash pop --index "${stashQuietArg[@]}" "${COMPARERUNS_EXEC_END-;}"
     )
 else
     typeset -a setupArgs=(
@@ -211,10 +211,10 @@ else
 		--message "git-compare-stash to $(git log --pretty=format:'%h %s' --max-count 1)"
 		"${stashArgs[@]}" "${stashQuietArg[@]}"
 		${filespecs:+--} "${filespecs[@]}"
-	    "${COMPARERUNS_EXEC_END:-;}"
+	    "${COMPARERUNS_EXEC_END-;}"
     )
     typeset -a resetArgs=(
-	--reset-exec git stash pop --index "${stashQuietArg[@]}" "${COMPARERUNS_EXEC_END:-;}"
+	--reset-exec git stash pop --index "${stashQuietArg[@]}" "${COMPARERUNS_EXEC_END-;}"
     )
 fi
 

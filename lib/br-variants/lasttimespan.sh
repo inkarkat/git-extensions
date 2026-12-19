@@ -136,7 +136,7 @@ activity?(except)by\
 	    othersCommand "$@";;
     subdo)
 	filesCommand --source-command "$scope submodules" --keep-position subdo --for FILES \; "$@";;
-    subchanges|superchanges|subrevl@(?(o)g|c))
+    subchanges|superchanges|subrevl@(?(o)g|c)|similarcommits)
 	timespanCommand --range -2 "$gitCommand" TIMESPAN "$@";;
     subrevdiff)
 	timespanCommand --with-range ... -2 "$gitCommand" TIMESPAN "$@";;

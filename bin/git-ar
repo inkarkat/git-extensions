@@ -12,7 +12,7 @@ getShortUsage()
 	local hadTopic=
 	case "$1" in
 	    ''|output)
-		printf %s "${usageSep}${hadTopic:+ }" '[-u|--unique]'; hadTopic=t;;&
+		printf %s "${usageSep}${hadTopic:+ }" '[-u|--unique|--skip-contained]'; hadTopic=t;;&
 	    ''|sources)
 		printf %s "${usageSep}${hadTopic:+ }" '[--local|-r|(--remote REMOTE [--remote ...])]'; hadTopic=t;;&
 	    ''|filter)
@@ -35,6 +35,8 @@ getLongUsage()
     --unique|-u		Omit branches and tags that reference another branch or
 			tag that is already listed. Every line represents a
 			unique commit.
+    --skip-contained	Omit references that are reachable from another
+			reference. Implies --unique.
 HELPTEXT
 		hadTopic=t
 		;;&
@@ -89,30 +91,8 @@ HELPDESCRIPTION
     getLongUsage ''
 }
 
-typeset -A seenRefs=()
-typeset branches=()
-typeset -A seenBranches=()
-addBranches()
-{
-    local branch; while IFS=$'\n' read -r branch
-    do
-	[ ! "${seenBranches["$branch"]}" ] || continue
-	seenBranches["$branch"]=t
-
-	local ref; if ! ref="$(git-commitid --no-error -- "$branch")" \
-	    || [ -z "$ref" ]
-	then
-	    printf >&2 "Warning: Could not find commit for branch '%s'\\n" "$branch"
-	    continue
-	fi
-
-	[ ! "$isUniqueRefs" ] || [ ! "${seenRefs["$ref"]}" ] || continue
-	seenRefs["$ref"]=t
-	branches+=("$branch")
-    done < <("$@" "${branchArgs[@]}")
-}
-
 isUniqueRefs=
+isSkipContainedRefs=
 tagType=all
 typeset -a tagtypeArgs=()
 isLocal=
@@ -156,6 +136,8 @@ do
 			;;
 
 	--unique|-u)	shift; isUniqueRefs=t; option output;;
+	--skip-contained)
+			shift; isSkipContainedRefs=t; isUniqueRefs=t; option output;;
 
 	--local)	shift; isLocal=t; option sources;;
 	-r)		shift; isAllRemotes=t; option sources;;
@@ -187,6 +169,36 @@ if [ $# -ne 0 ]; then
     exit 2
 fi
 
+typeset -A seenRefs=()
+isAcceptRef()
+{
+    [ ! "$isUniqueRefs" ] || [ ! "${seenRefs["$ref"]}" ] || return 1
+    [ ! "$isSkipContainedRefs" ] || ! git-isancestor --of-any "${!seenRefs[@]}" "${GIT_ISANCESTOR_OF_END-;}" "$ref" || return 1
+    seenRefs["$ref"]=t
+    return 0
+}
+
+typeset branches=()
+typeset -A seenBranches=()
+addBranches()
+{
+    local branch; while IFS=$'\n' read -r branch
+    do
+	[ ! "${seenBranches["$branch"]}" ] || continue
+	seenBranches["$branch"]=t
+
+	local ref; if ! ref="$(git-commitid --no-error -- "$branch")" \
+	    || [ -z "$ref" ]
+	then
+	    printf >&2 "Warning: Could not find commit for branch '%s'\\n" "$branch"
+	    continue
+	fi
+
+	isAcceptRef || continue
+	branches+=("$branch")
+    done < <("$@" "${branchArgs[@]}")
+}
+
 typeset -a tags=()
 typeset -A seenTags=()
 readTags()
@@ -204,13 +216,21 @@ readTags()
 	    continue
 	fi
 
-	[ ! "$isUniqueRefs" ] || [ ! "${seenRefs["$ref"]}" ] || continue
-	seenRefs["$ref"]=t
+	isAcceptRef || continue
 	tags+=("$tag")
     done < <("$@" "$tagType" "${tagtypeArgs[@]}")
 }
 
 ${DEBUG:+eval $(debugtrace --point main -o $- --)}
+
+[ ! "$isLocal" ] \
+    || readTags local git-tagtype
+
+[ ! "$isAllRemotes" ] || readarray -t remotes < <(git remote)
+for remote in "${remotes[@]}"
+do
+    readTags "$remote" git-rtagtype "$remote"
+done
 
 if [ ! "$isLocal" ] && [ ! "$isAllRemotes" ] && [ ${#remotes[@]} -eq 0 ]; then
     addBranches git-abr
@@ -231,20 +251,20 @@ else
     fi
 fi
 
-[ ! "$isLocal" ] \
-    || readTags local git-tagtype
-
-[ ! "$isAllRemotes" ] || readarray -t remotes < <(git remote)
-for remote in "${remotes[@]}"
-do
-    readTags "$remote" git-rtagtype "$remote"
-done
-
 if [ ${#branches[@]} -eq 0 -a ${#tags[@]} -eq 0 ]; then
     echo >&2 'ERROR: No branches or tags found.'
     exit 1
 fi
 
+typeset allRefs=("${branches[@]}" "${tags[@]}")
+if [ "$isSkipContainedRefs" ]; then
+    for ref in "${allRefs[@]}"
+    do
+    	contains "$ref" "${allRefs[@]}" || continue
+	readarray -t allRefs < <(git-isparent --strict --print --invert-match --of-any "${allRefs[@]}" "${GIT_ISANCESTOR_OF_END-;}" "$ref")
+    done
+fi
+
 typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
-eval 'printf %s\\n "${branches[@]}" "${tags[@]}"' \
+eval 'printf %s\\n "${allRefs[@]}"' \
     "${pager:+|}" '"${pager[@]}"'

@@ -10,20 +10,20 @@ Print the titles of commits in RANGE1 and RANGE2 that look similar (based on
 identical commit message titles).
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" 'RANGE1 RANGE2 [--] [<pathspec>...] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--] RANGE1 RANGE2 [--] [<pathspec>...] [-?|-h|--help]'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
 Count the titles of commits in RANGE1 and RANGE2 that look similar.
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '-c|--count RANGE1 RANGE2 [--] [<pathspec>...]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '-c|--count [--] RANGE1 RANGE2 [--] [<pathspec>...]'
     $LONGUSAGE echo
     $LONGUSAGE cat <<HELPTEXT
 Test whether the number of commits in RANGE1 and RANGE2 that look similar is
 greater / smaller than N.
 HELPTEXT
     $LONGUSAGE echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '-g|--greater|-s|--smaller|-lt|-le|-eq|-ne|-ge|-gt N RANGE1 RANGE2 [--] [<pathspec>...]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$(count --get-short-usage compare 2>/dev/null) [--] RANGE1 RANGE2 [--] [<pathspec>...]"
 }
 printShortUsage()
 {
@@ -47,10 +47,20 @@ do
 			shift;;
 	--color)	shift; shift;;
 	--count|-c)	shift; counter=(wc --lines); pager=();;
-	--greater|-g|--smaller|-s|-lt|-le|-eq|-ne|-ge|-gt)
+	--greater|--smaller|-lt|-le|-eq|-ne|-ge|-gt)
 			counter=(count "$1" "$2"); pager=(); shift; shift;;
 	--)		shift; break;;
-	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	-*)		if argCount=$(count --understand-for compare --understands "$@"); then
+			    [ ${#counter[@]} -gt 0 ] || counter=(count)
+			    counter+=("${@:1:argCount}")
+			    pager=()
+			    shift $argCount
+			elif [ $? -eq 2 ]; then
+			    exit 2
+			else
+			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			fi
+			;;
 	*)		break;;
     esac
 done

@@ -98,7 +98,7 @@ do
 			shift; filterArgs=(-e '^[[:xdigit:]]\+$'); excludeMessageFilter=();;
 	--bytes|-c|--chars|-m|--lines|-l|--words|-w)
 			wcArgs=("$1"); unit="${units["${1#-}"]:-${1#--}}"; shift;;
-	--raw)		statisticsArgs=("$1"); shift;;
+	--raw)		statisticsArgs=("$1"); export STATISTICS_SEP=$'\t'; shift;;
 	--log-only)	shift; action=getCommitMessages;;
 	--stdin)	shift; action=tally;;
 	--)		logArgs+=("$1"); shift; break;;
@@ -178,13 +178,11 @@ tally()
 
 summarize()
 {
-    if [ ${#statisticsArgs[@]} -eq 0 ]; then
-	STATISTICS_NOOP_STATUS=$GIT_LOGMSGSTAT_EXIT_STATUS_NO_COMMITS STATISTICS_PRECISION=0 \
-	    statistics --unit-once " $unit"
-    else
-	STATISTICS_NOOP_STATUS=$GIT_LOGMSGSTAT_EXIT_STATUS_NO_COMMITS STATISTICS_PRECISION=0 STATISTICS_SEP=$'\t' \
-	    statistics "${statisticsArgs[@]}"
-    fi
+    [ ${#statisticsArgs[@]} -gt 0 ] \
+	|| statisticsArgs=(--unit-once " $unit")
+
+    STATISTICS_NOOP_STATUS=$GIT_LOGMSGSTAT_EXIT_STATUS_NO_COMMITS STATISTICS_PRECISION=0 \
+	statistics "${statisticsArgs[@]}"
 }
 
 logAndTally()

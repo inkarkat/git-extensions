@@ -1,11 +1,12 @@
 #!/bin/bash
 set -o pipefail
+shopt -qs extglob
 
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--csv|--spark|-n|--names-only [-1|--most-only]|-1|--most-only] [-c|--committer] [-e|--email] [--each-file|--each-dir [-r|--recursive] [--full]] [-N|--alphabetic] [--follow] ([--since=<date>] [<commit>] | [<revision-range>]) [--] [<pathspec>...] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--csv|--spark|-n|--names-only [-1|--most-only]|-1|--most-only] [-c|--committer] [-e|--email] [--each-file|--each-dir [-r|--recursive] [--full]] [-N|--alphabetic] [--follow] ([--since=<date>] [--until=<date>] [<commit>] | [<revision-range>]) [--] [<pathspec>...] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -115,8 +116,10 @@ do
 	--csv)
 			shift; printf -v selector '%q ' sed -n -e '/^[[:space:]]*<none>$/d' -e 's/^[[:space:]]*\([[:digit:]]\+\)[[:space:]]\+\([^[:space:]].*\)$/\1,\2/p';;
 	--most-only|-1)	shift; sorter=(sort -nr); selector='countFieldToPercentage 1 | head -n 1';;
-	--since)	blameArgs+=("$1" "$2"); shift; shift;;
-	--since=*)	blameArgs+=("$1"); shift;;
+	--@(since|until))
+			blameArgs+=("$1" "$2"); shift; shift;;
+	--@(since|until)=*)
+			blameArgs+=("$1"); shift;;
 
 	--)		shift; break;;
 	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;

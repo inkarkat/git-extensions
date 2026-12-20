@@ -126,6 +126,22 @@ Supports the following special commands and options:
 			    $what [that happened in
 			    the logged range]. [branch-range] is td, year, etc.
 			    * stands for any filter (mine, team, ...)
+    [branch-range] logs-sizestat* [LOGSIZESTAT-OPTIONS ...] [<log-options>] [<revision-range>] [[--] <pathspec>...]
+			    One-line statistics about the size of commits in
+			    $what [that happened in
+			    the logged range]. [branch-range] is td, year, etc.
+			    * stands for any filter (mine, team, ...)
+    [branch-range] logs-sizestatbyeach [LOGSIZESTAT-OPTIONS ...] [<log-options>] [<revision-range>]
+			    One-line statistics about the size of commits for
+			    each user in
+			    $what [that happened in
+			    the logged range]. [branch-range] is td, year, etc.
+    [branch-range] logs-sizestat*over{time,weeks,months,years} [LOGSIZESTAT-OPTIONS ...] [<log-options>] [<revision-range>]
+			    One-line statistics about the size of commits
+			    staggered for date ranges in
+			    $what [that happened in
+			    the logged range]. [branch-range] is td, year, etc.
+			    * stands for any filter (mine, team, ...)
 HELPTEXT
     [ "$GIT_REFDOEXTENSIONS_ADDITIONAL_EXTENSIONS" ] && printf '%s\n' "$GIT_REFDOEXTENSIONS_ADDITIONAL_EXTENSIONS"
     "$GIT_REFDOEXTENSIONS_WRAPPEE" --help 2>&1 | sed -e "${splitPattern}p" -e "1,${splitPattern}d"
@@ -327,6 +343,18 @@ parseCommand()
 		logsMsgStatCommand="logmsgstat${1#logs-msgstat}"; shift
 		logonlyStdinExtension --unique git-logmsgstat "$logsMsgStatCommand" "$@"
 		;;
+	    logs-sizestatbyeach)
+		shift
+		byEachCommandExtension --unique GIT_LOGSIZESTATBYEACH git-logsizestatbyeach logs-sizestat "$@"
+		;;
+	    logs-sizestat*over*)
+		logSizeStatCommand="git-wrapper log${1#logs-}"; shift
+		overtimeCommandExtension GIT_LOGSIZESTATOVERTIME "$logSizeStatCommand" logs-sizestat "$@"
+		;;
+	    logs-sizestat*)
+		logsSizeStatCommand="logsizestat${1#logs-sizestat}"; shift
+		logonlyStdinExtension --unique git-logsizestat "$logsSizeStatCommand" "$@"
+		;;
 	    *)
 		if git-br-variants --bare |  grep --quiet --fixed-strings --line-regexp "$1"; then
 		    case "$2" in
@@ -415,6 +443,21 @@ parseCommand()
 			logs-msgstat*)
 			    logsMsgStatCommand="$1 logmsgstat${2#logs-msgstat}"; shift; shift
 			    logonlyStdinExtension --unique git-logmsgstat "$logsMsgStatCommand" "$@"
+			    set --
+			    ;;
+			logs-sizestatbyeach)
+			    logSizeStatSynthesizedCommand="$1 logs-sizestat"; shift; shift
+			    byEachCommandExtension --unique GIT_LOGSIZESTATBYEACH git-logsizestatbyeach "$logSizeStatSynthesizedCommand" "$@"
+			    ;;
+			logs-sizestat*over*)
+			    logSizeStatCommand="git-wrapper log${2#logs-}"
+			    logSizeStatSynthesizedCommand="$1 logs-sizestat"
+			    shift; shift
+			    overtimeCommandExtension GIT_LOGSIZESTATOVERTIME "$logSizeStatCommand" "$logSizeStatSynthesizedCommand" "$@"
+			    ;;
+			logs-sizestat*)
+			    logsSizeStatCommand="$1 logsizestat${2#logs-sizestat}"; shift; shift
+			    logonlyStdinExtension --unique git-logsizestat "$logsSizeStatCommand" "$@"
 			    set --
 			    ;;
 		    esac

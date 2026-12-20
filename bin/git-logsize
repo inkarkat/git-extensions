@@ -7,7 +7,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--summary] [--human-readable] [-g|--greater|-s|--smaller|-lt|-le|-eq|-ne|-ge|-gt SIZE[SUFFIX|%]] [<log-options>] [<revision-range>] [[--] <pathspec>...] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--summary] [--raw] [--human-readable] [-g|--greater|-s|--smaller|-lt|-le|-eq|-ne|-ge|-gt SIZE[SUFFIX|%]] [<log-options>] [<revision-range>] [[--] <pathspec>...] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -31,6 +31,8 @@ HELPDESCRIPTION
     --summary		Show only aggregated file size changes across all files
 			of a commit. A size / percentage comparison will also
 			only consider the totals then.
+    --raw		Show just commit IDs and aggregated file size changes in
+			bytes and as percentages. Implies --summary.
     --human-readable	Show file sizes in Ki / Mi / Gi / ... units.
     --greater|--smaller|-lt|-le|-eq|-ne|-ge|-gt SIZE[SUFFIX]
 			Only show logs where the (individual / total) file size
@@ -66,6 +68,8 @@ if [ ! -t 1 ]; then
     pager=()
 fi
 isSummary=
+isRaw=
+typeset -a logCommand=(onelinelog)
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -78,6 +82,7 @@ do
 			shift; type -t humanunits >/dev/null && formatter+=('humanunits');;
 
 	--summary)	shift; isSummary=t;;
+	--raw)		shift; isRaw=t; logCommand=(log --pretty=format:%H);;
 	--greater|-gt)
 			shift; parseCompare '>' "${1:?}"; shift;;
 	--smaller|-lt)
@@ -106,6 +111,7 @@ summarize()
 {
     awk \
 	-v "isSummary=$isSummary" \
+	-v "isRaw=$isRaw" \
 	-v "compareOp=$compareOp" \
 "$comparer"'
 BEGIN {
@@ -153,11 +159,15 @@ match($0, /^(.* )\| Bin (\x1b\[[0-9:;]*m)?([[:digit:]]+)(\x1b\[[0-9:;]*m)? -> (\
     delta = matches[6] - matches[3]
     fileBefore = matches[3]
     if (compareSize(fileBefore, delta)) {
-	fileStat = $0 sprintf("%-" (beforeAfterColumnWidth - beforeAfterColumnLen) "s | %s", "", renderDelta(fileBefore, delta, colorPrefixAfter, colorPrefixBefore, colorSuffixAfter, colorSuffixBefore))
+	if (isRaw) {
+	    fileStat = sprintf("%d\t%d", delta, calculatePercentage(fileBefore, delta, 0))
+	} else {
+	    fileStat = $0 sprintf("%-" (beforeAfterColumnWidth - beforeAfterColumnLen) "s | %s", "", renderDelta(fileBefore, delta, colorPrefixAfter, colorPrefixBefore, colorSuffixAfter, colorSuffixBefore))
 
-	if (! isSummary) {
-	    printSubject()
-	    print fileStat
+	    if (! isSummary) {
+		printSubject()
+		print fileStat
+	    }
 	}
     }
     next
@@ -173,21 +183,29 @@ match($0, /^(.* )\| +([[:digit:]]+) +(\x1b\[[0-9:;]*m)?(\+*)(\x1b\[[0-9:;]*m)*(-
     delta = length(matches[4]) - length(matches[6])
     fileBefore = "" # Cannot calculate percentage from the available relative changed line counts.
 
-    fileStat = $0 sprintf("%-" (beforeAfterColumnWidth - beforeAfterColumnLen) "s | %s%s%s%s lines", "", (delta < 0 ? colorPrefixRemoved : colorPrefixAdded), (delta > 0 ? "+" : ""), delta, colorReset)
+    if (isRaw) {
+	fileStat = sprintf("%d\t%d", delta, 0)
+    } else {
+	fileStat = $0 sprintf("%-" (beforeAfterColumnWidth - beforeAfterColumnLen) "s | %s%s%s%s lines", "", (delta < 0 ? colorPrefixRemoved : colorPrefixAdded), (delta > 0 ? "+" : ""), delta, colorReset)
 
-    if (! isSummary) {
-	printSubject()
-	print fileStat
+	if (! isSummary) {
+	    printSubject()
+	    print fileStat
+	}
     }
     next
 }
 
 /^ 1 file changed, / {
-    if (isSummary) {
+    if (isSummary || isRaw) {
 	# The single file statistic replaces the summary line.
 	if (compareSize(fileBefore, delta)) {
-	    printSubject()
-	    print fileStat
+	    if (isRaw) {
+		printf("%s\t%s\n", subject, fileStat)
+	    } else {
+		printSubject()
+		print fileStat
+	    }
 	}
     }
     totalBefore = totalAfter = ""
@@ -201,11 +219,15 @@ match($0, /^ [[:digit:]]+ files changed, /) {
 	beforeAfterColumnLen = length(totalBefore " -> " totalAfter " bytes")
 	delta = totalAfter - totalBefore
 	if (compareSize(totalBefore, delta)) {
-	    printSubject()
-	    printf("%-" (isSummary ? 22 : fileFieldLen) "s| %s%-" (beforeAfterColumnWidth - beforeAfterColumnLen) "s | %s\n", filesChangedPart, totalDifference, "", renderDelta(totalBefore, delta, colorPrefixAfter, colorPrefixBefore, colorSuffixAfter, colorSuffixBefore))
+	    if (isRaw) {
+		printf("%s\t%d\t%d\n", subject, delta, calculatePercentage(totalBefore, delta, 0))
+	    } else {
+		printSubject()
+		printf("%-" (isSummary ? 22 : fileFieldLen) "s| %s%-" (beforeAfterColumnWidth - beforeAfterColumnLen) "s | %s\n", filesChangedPart, totalDifference, "", renderDelta(totalBefore, delta, colorPrefixAfter, colorPrefixBefore, colorSuffixAfter, colorSuffixBefore))
+	    }
 	}
     } else {
-	if (compareOp == "") {
+	if (compareOp == "" && ! isRaw) {
 	    printSubject()
 	    print(filesChangedPart)
 	}
@@ -234,7 +256,7 @@ typeset -a gitConfigArgs=()
     || gitConfigArgs=(-c core.attributesFile=<(printf '%s\n' "$BINARY_GITATTRIBUTES_OVERRIDE"))
     # Fall back to a user-scoped override.
 
-git "${gitConfigArgs[@]}" onelinelog --stat "${colorArg[@]}" "${gitLogArgs[@]}" "$@" \
+git "${gitConfigArgs[@]}" "${logCommand[@]}" --stat "${colorArg[@]}" "${gitLogArgs[@]}" "$@" \
     | eval summarize \
     "${formatter:+|}" '"${formatter[@]}"' \
     "${pager:+|}" '"${pager[@]}"'

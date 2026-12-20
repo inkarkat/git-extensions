@@ -1,0 +1,134 @@
+#!/bin/bash
+set -o pipefail
+
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
+: ${GIT_LOGSIZESTAT_EXIT_STATUS_NO_COMMITS:=99}
+
+printShortUsage()
+{
+    # Note: short followed by long option; if the user knows the short one, she can
+    # skim the long one.
+    local outputOptions='[--raw]'
+    local logArgs='[<log-options>] [<revision-range>] [[--] <pathspec>...]'
+    printf 'Usage: %q %s %s %s\n' "$(basename "$1")" "$outputOptions" "$logArgs" '[-?|-h|--help]'
+    echo
+    printf 'Usage: %q %s %s | %q %s %s\n' "$(basename "$1")" '--log-only' "$logArgs" "$(basename "$1")" '--stdin' "$outputOptions"
+}
+printUsage()
+{
+    # This is the short help when launched with no or incorrect arguments.
+    # It is printed to stderr to avoid accidental processing.
+    printShortUsage "$1" >&2
+    printf >&2 '\nTry %q --help for more information.\n' "$(basename "$1")"
+}
+printLongUsage()
+{
+    # This is the long "man page" when launched with the help argument.
+    # It is printed to stdout to allow paging with 'more'.
+    cat <<HELPDESCRIPTION
+One-line statistics about the size of commits; i.e. aggregated file size changes
+in bytes and as percentages.
+HELPDESCRIPTION
+    echo
+    printShortUsage "$1"
+    echo
+    cat <<HELPTEXT
+    --raw		Print just the bare, space-separated numbers.
+
+SEE ALSO:
+- git-logmsgstat provides statistics about the size of commit messages.
+HELPTEXT
+}
+
+action=logAndTally
+typeset -a humanUnitsCommand=(humanunits)
+typeset -a statisticsArgs=()
+typeset -a logArgs=()
+while [ $# -ne 0 ]
+do
+    case "$1" in
+	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
+	--raw)		statisticsArgs=("$1" --unit ''); export STATISTICS_SEP=$'\t'; shift; humanUnitsCommand=();;
+	--log-only)	shift; action=getCommitSizes;;
+	--stdin)	shift; action=tally;;
+	--)		logArgs+=("$1"); shift; break;;
+	*)		logArgs+=("$1"); shift;;
+    esac
+done
+
+getCommitSizes()
+{
+    git-logsize --raw "${logArgs[@]}" "$@"
+}
+
+getFifo()
+{
+    local i tempFifo
+    for ((i = 0; i < 5; i++))
+    do
+	tempFifo="$(mktemp --dry-run --tmpdir="${XDG_RUNTIME_DIR:-/tmp}" "$(basename -- "$0")-XXXXXX" 2>/dev/null || echo "${XDG_RUNTIME_DIR:-/tmp}/$(basename -- "$0").$$$RANDOM")"
+	if mkfifo -m 600 "$tempFifo" 2>/dev/null; then	# mkfifo fails when the file already exists; this handles the race condition.
+	    printf %s "$tempFifo"
+	    return 0
+	fi
+    done
+    return 1
+}
+statisticsSetup()
+{
+    local absoluteStatisticsFifo; absoluteStatisticsFifo="$(getFifo)" || exit $?
+    exec 3<>"$absoluteStatisticsFifo"
+    rm -- "$absoluteStatisticsFifo" # Unlink the named pipe.
+
+    local percentageStatsFifo; percentageStatsFifo="$(getFifo)" || exit $?
+    exec 4<>"$percentageStatsFifo"
+    rm -- "$percentageStatsFifo" # Unlink the named pipe.
+}
+absoluteStatisticsPipeline()
+{
+    [ ${#statisticsArgs[@]} -gt 0 ] || statisticsArgs=(--unit-once ' bytes')
+
+    tee >(
+	field --field-separator $'\t' 2 \
+	    | eval 'STATISTICS_PRECISION=0 statistics --no-unique-count "${statisticsArgs[@]}"' \
+	    "${humanUnitsCommand:+|}" '"${humanUnitsCommand[@]}"' \
+	    >&3
+    )
+}
+percentageStatisticsPipeline()
+{
+    tee >(
+	field --field-separator $'\t' 3 \
+	    | STATISTICS_PRECISION=0 statistics --percentages --no-count  "${statisticsArgs[@]}" \
+	    >&4
+    )
+}
+statisticsProcessing()
+{
+    local IFS=$'\n' absoluteStatistics percentageStatistics
+    read -r absoluteStatistics <&3
+    read -r percentageStatistics <&4
+    exec 3>&- 4>&-
+
+    printf '%s%s%s\n' "$absoluteStatistics" "${STATISTICS_SEP:- }" "$percentageStatistics"
+}
+tally()
+{
+    statisticsSetup
+    sort --field-separator=$'\t' --key=1,1 --unique \
+	    | absoluteStatisticsPipeline \
+	    | percentageStatisticsPipeline \
+	    | outputOrError >/dev/null \
+	|| return $?
+    statisticsProcessing
+}
+
+logAndTally()
+{
+    getCommitSizes "$@" \
+	| { tally || return $GIT_LOGSIZESTAT_EXIT_STATUS_NO_COMMITS; }
+}
+
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
+$action "$@"

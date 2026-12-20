@@ -163,6 +163,25 @@ match($0, /^(.* )\| Bin (\x1b\[[0-9:;]*m)?([[:digit:]]+)(\x1b\[[0-9:;]*m)? -> (\
     next
 }
 
+# Non-file content (like submodules) do not obey switching to binary difference
+# and will continue to show line-based total / additions / removals.
+match($0, /^(.* )\| +([[:digit:]]+) +(\x1b\[[0-9:;]*m)?(\+*)(\x1b\[[0-9:;]*m)*(-*)(\x1b\[[0-9:;]*m)?$/, matches) {
+    fileFieldLen = length(matches[1])
+    colorPrefixAdded = matches[3]
+    colorPrefixRemoved = matches[5]
+    colorReset = matches[7]
+    delta = length(matches[4]) - length(matches[6])
+    fileBefore = "" # Cannot calculate percentage from the available relative changed line counts.
+
+    fileStat = $0 sprintf("%-" (beforeAfterColumnWidth - beforeAfterColumnLen) "s | %s%s%s%s lines", "", (delta < 0 ? colorPrefixRemoved : colorPrefixAdded), (delta > 0 ? "+" : ""), delta, colorReset)
+
+    if (! isSummary) {
+	printSubject()
+	print fileStat
+    }
+    next
+}
+
 /^ 1 file changed, / {
     if (isSummary) {
 	# The single file statistic replaces the summary line.

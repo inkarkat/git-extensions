@@ -57,13 +57,24 @@ do
 done
 set -- "${args[@]}" "$@"
 
+: ${GIT_WHOWHAT_HEADER_ID:="whowhat-$$-$RANDOM"}
+addHeader()
+{
+    withHeader --always-newline --id "$GIT_WHOWHAT_HEADER_ID" "${colorArg[@]}" "$@"
+}
 whowhat()
 {
-    header "${colorArg[@]}" --first 'Creation'; git-whocreated --summary "$@"
-    header "${colorArg[@]}" 'Last commit'; git-wholasttouched --summary "$@"
-    header "${colorArg[@]}" 'Commit number'; git-whodid --summary "$@"
-    header "${colorArg[@]}" 'Blame lines'; git-whoowns "$@"
-    header "${colorArg[@]}" 'Total changes'; git-whocontributed "$@"
+    git-whocreated --summary "$@" \
+	| addHeader 'Creation'
+    git-wholasttouched --summary "$@" \
+	| addHeader 'Last commit'
+    git-whodid --summary "$@" \
+	| addHeader 'Commit number'
+    git-whoowns "$@" \
+	| addHeader 'Blame lines'
+    git-whocontributed "$@" \
+	| addHeader 'Total changes'
 }
 
-eval 'whowhat "$@"' "${pager:+|}" '"${pager[@]}"'
+eval 'whowhat "$@"' \
+    "${pager:+|}" '"${pager[@]}"'

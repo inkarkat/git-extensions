@@ -66,6 +66,7 @@ Returns the most successful exit status.
 HELPTEXT
 }
 
+typeset -a dates=("$(date "+%F${GIT_TIMESPAN_MIDNIGHT:+ }${GIT_TIMESPAN_MIDNIGHT}" 2>/dev/null || printf yesterday)" '7 days ago' '30 days ago' '365 days ago' '')
 setDateRange()
 {
     local timespan="${1:?}"; shift
@@ -88,10 +89,9 @@ setDateRange()
     eval "dates=({1..${configValue:-$defaultValue}}\ ${timespan}\ ago)"
 }
 
-typeset -a dates=("$(date "+%F ${GIT_TIMESPAN_MIDNIGHT}" 2>/dev/null || printf yesterday)" '7 days ago' '30 days ago' '365 days ago' '')
 typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
 typeset -a formatter=()
-defaultContextCommand='withHeader "${colorArg[@]}" --id "$GIT_PASTTIMES_COMMAND_HEADER_ID" -- "${previousDate:-now}..${date}"'
+defaultContextCommand='withHeader "${colorArg[@]}" --id "$GIT_PASTTIMES_COMMAND_HEADER_ID" -- "$(${action}DateRange)"'
 type -t withHeader >/dev/null || defaultContextCommand=''
 unset contextCommand
 errorRedir='2>&1'
@@ -101,6 +101,7 @@ typeset -a args=()
 startDate=
 endDate=
 isCountedAppend=
+action=pasttimes
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -114,12 +115,13 @@ do
 				;;
 	--prefixed)	shift
 			printf -v prefixSeparator %q "$GIT_PASTTIMESCOMMAND_PREFIX_SEPARATOR"
-			contextCommand="prefix --skip-empty -- \"\${previousDate:-now}..\${date}\"${prefixSeparator}"
+			contextCommand="prefix --skip-empty -- \"\$(\${action}DateRange)\"${prefixSeparator}"
 			;;
 	--tabular)	shift; formatter=(column -s $'\t' -t);;
-	--separate-errors)	shift; errorRedir='';;
+	--separate-errors)
+			shift; errorRedir='';;
 
-	--fine)			shift; dates=("${dates[0]}" "${dates[1]}" "${dates[2]}" '91 days ago' '182 days ago' '365 days ago' '3652 days ago' '9131 days ago' '');;
+	--fine)		shift; dates=("${dates[0]}" "${dates[1]}" "${dates[2]}" '91 days ago' '182 days ago' '365 days ago' '3652 days ago' '9131 days ago' '');;
 	--weekly)		shift; setDateRange weeks 521 "$GIT_PASTTIMES_COMMAND_MAX_WEEK_NUM" || exit 3;;
 	--monthly)		shift; setDateRange months 120 "$GIT_PASTTIMES_COMMAND_MAX_MONTH_NUM" || exit 3;;
 	--yearly)		shift; setDateRange years 10 "$GIT_PASTTIMES_COMMAND_MAX_YEAR_NUM" || exit 3;;
@@ -255,7 +257,12 @@ pasttimes()
 	previousDate="$date"
     done
 }
-eval 'pasttimes "$@"' \
+# shellcheck disable=SC2329
+pasttimesDateRange()
+{
+    printf '%s..%s' "${previousDate:-now}" "$date"
+}
+eval '$action "$@"' \
     "${formatter:+$errorRedir |}" '"${formatter[@]}"' \
     "${pager:+$errorRedir |}" '"${pager[@]}"'
 exit $status

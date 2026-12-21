@@ -87,6 +87,22 @@ else
 	lastWeekArgs=("${revisions[-1]}${isShowOneMore:+^}" "${revisions[0]}")
     fi
 fi
+if [ -n "$GIT_LASTWEEK_DESCRIPTION_OPTION" ]; then
+    case "$GIT_TIMESPAN_WEEK_START_DAY" in
+	Sunday)	whatFormat='%U';;
+	Monday)	whatFormat='%V';;
+	*)	printf >&2 'ASSERT: Unsupported GIT_TIMESPAN_WEEK_START_DAY: %s\n' "$GIT_TIMESPAN_WEEK_START_DAY"; exit 3;;
+    esac
+    what="$(date --date "$startDate" "+%Y week $whatFormat")"
+    [ "${what:0:4}" = "$(date +%Y)" ] && what="${what:5}"
+    if [ $count -gt 1 ]; then
+	lastWeekWhat="$(date --date "$endDate" "+%Y week $whatFormat")"
+	[ "${lastWeekWhat:0:4}" = "$(date +%Y)" ] && lastWeekWhat="${lastWeekWhat:5}"
+	[ "${what:0:5}" = "${lastWeekWhat:0:5}" ] && lastWeekWhat="${lastWeekWhat:5}"
+	what+="..$lastWeekWhat"
+    fi
+    lastWeekArgs+=("$GIT_LASTWEEK_DESCRIPTION_OPTION" "$what")
+fi
 
 
 isCountedAppend=

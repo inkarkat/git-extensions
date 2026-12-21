@@ -11,7 +11,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, they can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "$(git-ar --get-short-usage sources filter 2>/dev/null) [<log-options>] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[--invert] $(git-ar --get-short-usage sources filter 2>/dev/null) [<log-options>] [--] [<pathspec>...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -26,26 +26,34 @@ printLongUsage()
     # It is printed to stdout to allow paging with 'more'.
     cat <<HELPDESCRIPTION
 Show the most recent commit found in all branches and tags, both local and
-remote [matching BRANCH-GLOB(s) / TAG-GLOB(s)].
+remote [matching BRANCH-GLOB(s) / TAG-GLOB(s)] [inside <pathspec>...].
 HELPDESCRIPTION
     echo
     printShortUsage "$1"
     echo
+    cat <<HELPTEXT
+    --invert		Show the oldest commit instead of the most recent one.
+HELPTEXT
     git-ar --get-long-usage sources filter 2>/dev/null
     echo
     cat <<HELPTEXT
 SEE ALSO:
-- git-commitage calculates / compares the age of the HEAD commit.
+- git-repomostrecentcommitage calculates / compares the age of the most recent
+  commit
 HELPTEXT
 }
 
 typeset -a logOutputArgs=()
 typeset -a reporefdoArgs=()
+typeset -a customCommandArgs=()
+typeset -a sortArg=(--reverse)
+unset files
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
-	--)		shift; break;;
+	--invert)	shift; sortArg=();;
+	--)		shift; typeset -a files=("$@"); set --; break;;	# Exclude -- from customCommandArgs.
 	-*)		if argCount=$(countLogArgsInfluencingOutput "$@") \
 			    || argCount=$(countDiffArgs "$@")
 			then
@@ -57,20 +65,43 @@ do
 			elif [ $? -eq 2 ]; then
 			    exit 2
 			else
-			    { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			    if [ -n "$GIT_REPOMOSTRECENTCOMMIT_COMMAND" ]; then
+				customCommandArgs+=("$1"); shift
+			    else
+				{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2
+			    fi
 			fi
 			;;
-	*)		break;;
+	*)		if [ -n "$GIT_REPOMOSTRECENTCOMMIT_COMMAND" ]; then
+			    customCommandArgs+=("$1"); shift
+			else
+			    break
+			fi
+			;;
     esac
 done
+if [ -z "${files+t}" ]; then
+    # No files after -- captured yet; need to investigate parsed and
+    # remaining args from behind for files.
+    typeset -a files=()
+    customCommandArgs+=("$@")
+    while [ ${#customCommandArgs[@]} -ne 0 ]
+    do
+	lastArg="${customCommandArgs[-1]}"
+	[ -e "$lastArg" ] || break
+
+	files=("$lastArg" "${files[@]}")
+	customCommandArgs=("${customCommandArgs[@]:0:${#customCommandArgs[@]}-1}")
+    done
+fi
 
 mostRecentCommit="$(
     git-reporefdo "${reporefdoArgs[@]}" --unique --no-header \
-	    log --pretty=$'tformat:%ct\t%H' {} \
-	| sort --numeric-sort --reverse --key=1,1 \
+	    log --pretty=$'tformat:%ct\t%H' {} ${files:+--} "${files[@]}" \
+	| sort --numeric-sort "${sortArg[@]}" --key=1,1 \
 	| head -n 1
 )"
 [ -n "$mostRecentCommit" ] || exit 1
 mostRecentCommit="${mostRecentCommit#*$'\t'}"
 
-exec git-wrapper ${GIT_REPOMOSTRECENTCOMMIT_COMMAND:-log1} "${logOutputArgs[@]}" "$mostRecentCommit"
+exec git-wrapper ${GIT_REPOMOSTRECENTCOMMIT_COMMAND:-log1} "${logOutputArgs[@]}" "$mostRecentCommit" "${customCommandArgs[@]}"

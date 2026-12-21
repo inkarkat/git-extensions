@@ -66,6 +66,14 @@ Returns the most successful exit status.
 HELPTEXT
 }
 
+setDateRange()
+{
+    local timespan="${1:?}"; shift
+    local defaultValue="${1:?}"; shift
+    local configValue="${1?}"; shift
+    eval "dates=({1..${configValue:-$defaultValue}}\ ${timespan}\ ago)"
+}
+
 typeset -a dates=("$(date "+%F ${GIT_TIMESPAN_MIDNIGHT}" 2>/dev/null || printf yesterday)" '7 days ago' '30 days ago' '365 days ago' '')
 typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
 typeset -a formatter=()
@@ -98,9 +106,9 @@ do
 	--separate-errors)	shift; errorRedir='';;
 
 	--fine)			shift; dates=("${dates[0]}" "${dates[1]}" "${dates[2]}" '91 days ago' '182 days ago' '365 days ago' '3652 days ago' '9131 days ago' '');;
-	--weekly)		shift; eval "dates=({1..${GIT_PASTTIMES_COMMAND_MAX_WEEK_NUM:-521}}\ weeks\ ago)";;
-	--monthly)		shift; eval "dates=({1..${GIT_PASTTIMES_COMMAND_MAX_MONTH_NUM:-120}}\ months\ ago)";;
-	--yearly)		shift; eval "dates=({1..${GIT_PASTTIMES_COMMAND_MAX_YEAR_NUM:-10}}\ years\ ago)";;
+	--weekly)		shift; setDateRange weeks 521 "$GIT_PASTTIMES_COMMAND_MAX_WEEK_NUM" || exit 3;;
+	--monthly)		shift; setDateRange months 120 "$GIT_PASTTIMES_COMMAND_MAX_MONTH_NUM" || exit 3;;
+	--yearly)		shift; setDateRange years 10 "$GIT_PASTTIMES_COMMAND_MAX_YEAR_NUM" || exit 3;;
 
 	--since)	shift; endDate="${1?}"; shift;;
 	--since=*)	endDate="${1#--since=}"; shift;;

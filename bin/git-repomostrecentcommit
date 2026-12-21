@@ -11,7 +11,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, they can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "$(git-ar --get-short-usage sources filter 2>/dev/null) [<log-options>] [--] [<pathspec>...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[--invert] $(git-ar --get-short-usage sources filter 2>/dev/null) [<log-options>] [--] [<pathspec>...] [-?|-h|--help]"
 }
 printUsage()
 {
@@ -31,6 +31,9 @@ HELPDESCRIPTION
     echo
     printShortUsage "$1"
     echo
+    cat <<HELPTEXT
+    --invert		Show the oldest commit instead of the most recent one.
+HELPTEXT
     git-ar --get-long-usage sources filter 2>/dev/null
     echo
     cat <<HELPTEXT
@@ -43,11 +46,13 @@ HELPTEXT
 typeset -a logOutputArgs=()
 typeset -a reporefdoArgs=()
 typeset -a customCommandArgs=()
+typeset -a sortArg=(--reverse)
 unset files
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
+	--invert)	shift; sortArg=();;
 	--)		shift; typeset -a files=("$@"); set --; break;;	# Exclude -- from customCommandArgs.
 	-*)		if argCount=$(countLogArgsInfluencingOutput "$@") \
 			    || argCount=$(countDiffArgs "$@")
@@ -93,7 +98,7 @@ fi
 mostRecentCommit="$(
     git-reporefdo "${reporefdoArgs[@]}" --unique --no-header \
 	    log --pretty=$'tformat:%ct\t%H' {} ${files:+--} "${files[@]}" \
-	| sort --numeric-sort --reverse --key=1,1 \
+	| sort --numeric-sort "${sortArg[@]}" --key=1,1 \
 	| head -n 1
 )"
 [ -n "$mostRecentCommit" ] || exit 1

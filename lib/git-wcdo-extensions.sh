@@ -328,11 +328,12 @@ overtimeCommandExtension()
     local quotedWcdoCommand; printf -v quotedWcdoCommand '%q ' "$wcdoCommand" "${wcdoCommandArgs[@]}" --no-header --no-git-color --separate-errors "${wcdoArgs[@]}" "${dashdashArgs[@]}" "${args[@]}"
 
     # The current wcdo-command needs to be injected into $overtimeCommand to iterate
-    # over all working copies (for each date range). Unlike
-    # byEachCommandExtension(), we don't need to obtain users across all working
-    # copies here; the date ranges are the same everywhere.
+    # over all working copies (for each date range).
+    # Similar to byEachCommandExtension(), we need to obtain the oldest commit age
+    # across all working copies here for the maximum date range.
     eval "export ${aggregateCommandConfigVarPrefix}_AGGREGATE_COMMAND=\"\${quotedWcdoCommand}\${scopedAndFilteredOvertimeCommand}\""
-    exec $overtimeCommand "$@"
+    GIT_PASTTIMESCOMMAND_AGGREGATE_COMMAND="${quotedWcdoCommand}" \
+	exec $overtimeCommand "$@"
     # The exec aborts the original execution here, but that's fine as we'll be
     # invoked repeatedly for each user.
 }

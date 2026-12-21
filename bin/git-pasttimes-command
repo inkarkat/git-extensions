@@ -72,7 +72,17 @@ setDateRange()
     local defaultValue="${1:?}"; shift
     local configValue="${1?}"; shift
     if [ -z "$configValue" ]; then
-	oldestValue=$(git repooldestcommitage --local --output "$timespan" --output-positive) \
+	typeset -a aggregateCommand=()
+	typeset -a accumulationCommand=()
+	if [ -n "$GIT_PASTTIMESCOMMAND_AGGREGATE_COMMAND" ]; then
+	    eval "typeset -a aggregateCommand=($GIT_PASTTIMESCOMMAND_AGGREGATE_COMMAND)"
+	    accumulationCommand=(minmax --max)
+	fi
+
+	oldestValue=$(
+	    eval 'git-wrapper "${aggregateCommand[@]}" repooldestcommitage --local --output "$timespan" --output-positive' \
+		"${accumulationCommand:+|}" '"${accumulationCommand[@]}"'
+	) \
 	    && configValue=$((oldestValue + 1))
     fi
     eval "dates=({1..${configValue:-$defaultValue}}\ ${timespan}\ ago)"

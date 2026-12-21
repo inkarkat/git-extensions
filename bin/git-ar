@@ -168,6 +168,12 @@ if [ $# -ne 0 ]; then
     printUsage "$0" >&2
     exit 2
 fi
+isEverything=
+if [ ! "$isLocal" ] && [ ! "$isAllRemotes" ] && [ ${#remotes[@]} -eq 0 ]; then
+    isEverything=t
+    isLocal=t
+    isAllRemotes=t
+fi
 
 typeset -A seenRefs=()
 isAcceptRef()
@@ -232,11 +238,8 @@ do
     readTags "$remote" git-rtagtype "$remote"
 done
 
-if [ ! "$isLocal" ] && [ ! "$isAllRemotes" ] && [ ${#remotes[@]} -eq 0 ]; then
+if [ "$isEverything" ]; then
     addBranches git-abr
-
-    isLocal=t
-    isAllRemotes=t
 else
     [ ! "$isLocal" ] \
 	|| addBranches git-localbr --include-all
@@ -260,7 +263,7 @@ typeset allRefs=("${branches[@]}" "${tags[@]}")
 if [ "$isSkipContainedRefs" ]; then
     for ref in "${allRefs[@]}"
     do
-    	contains "$ref" "${allRefs[@]}" || continue
+	contains "$ref" "${allRefs[@]}" || continue
 	readarray -t allRefs < <(git-isparent --strict --print --invert-match --of-any "${allRefs[@]}" "${GIT_ISANCESTOR_OF_END-;}" "$ref")
     done
 fi

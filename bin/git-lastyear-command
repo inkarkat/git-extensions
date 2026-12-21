@@ -2,13 +2,13 @@
 
 : ${GIT_LASTYEAR_OPTION_PREFIX=}
 : ${GIT_LASTYEAR_DESCRIPTION_OPTION=}
-: ${GIT_LASTYEAR_COMMAND_START_MONTH:=01}
+: ${GIT_TIMESPAN_YEAR_START_MONTH:=01}
 
 printUsage()
 {
     cat <<HELPTEXT
 Execute GIT-COMMAND with a commit range that covers the entire fully passed
-(starting with month $GIT_LASTYEAR_COMMAND_START_MONTH) last [M] year[s] / previous N'th year[s] / year YEAR
+(starting with month $GIT_TIMESPAN_YEAR_START_MONTH) last [M] year[s] / previous N'th year[s] / year YEAR
 [and M previous]
 - appended
 - replacing TIMESPAN argument(s) anywhere
@@ -56,7 +56,7 @@ fi
 
 if [ -z "$year" ]; then
     year=$(date +%Y)
-    yearOffset=-2; [ "$(date +%m)" -ge $GIT_LASTYEAR_COMMAND_START_MONTH ] && yearOffset=-1
+    yearOffset=-2; [ "$(date +%m)" -ge $GIT_TIMESPAN_YEAR_START_MONTH ] && yearOffset=-1
 fi
 
 endYear=$((year + yearOffset + 1))
@@ -66,11 +66,11 @@ if [ -z "${isRange+t}" ] && [ ! "$isShowOneMore" ] && [ ! "$isLastOnly" ] && [ !
     # For commands that don't require a range and don't require a single commit
     # (i.e. the log variants), we can directly inject the --since argument.
     typeset -a lastYearArgs=(
-	--${GIT_LASTYEAR_OPTION_PREFIX}since="${startYear}-${GIT_LASTYEAR_COMMAND_START_MONTH}-01"
-	--${GIT_LASTYEAR_OPTION_PREFIX}until="${endYear}-${GIT_LASTYEAR_COMMAND_START_MONTH}-01"
+	--${GIT_LASTYEAR_OPTION_PREFIX}since="${startYear}-${GIT_TIMESPAN_YEAR_START_MONTH}-01"
+	--${GIT_LASTYEAR_OPTION_PREFIX}until="${endYear}-${GIT_TIMESPAN_YEAR_START_MONTH}-01"
     )
 else
-    readarray -t revisions < <(git lh --since "${startYear}-${GIT_LASTYEAR_COMMAND_START_MONTH}-01" --until="${endYear}-${GIT_LASTYEAR_COMMAND_START_MONTH}-01")
+    readarray -t revisions < <(git lh --since "${startYear}-${GIT_TIMESPAN_YEAR_START_MONTH}-01" --until="${endYear}-${GIT_TIMESPAN_YEAR_START_MONTH}-01")
     [ ${#revisions[@]} -gt 0 ] || exit 1
     if [ "$isLastOnly" ]; then
 	[ "$isReverse" ] \

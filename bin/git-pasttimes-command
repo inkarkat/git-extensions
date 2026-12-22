@@ -71,12 +71,13 @@ Returns the most successful exit status.
 HELPTEXT
 }
 
+entity=
 typeset -a dates=("$(date "+%F${GIT_TIMESPAN_MIDNIGHT:+ }${GIT_TIMESPAN_MIDNIGHT}" 2>/dev/null || printf yesterday)" '7 days ago' '30 days ago' '365 days ago' '')
 endDateRange=
 setDateRange()
 {
-    local output="${1:?}"; shift
-    local timespan="${1:?}"; shift
+    entity="${1:?}"; shift
+    local output="${1:-${entity}s}"; shift
     local defaultValue="${1:?}"; shift
     local configValue="${1?}"; shift
     if [ -z "$configValue" ]; then
@@ -108,11 +109,11 @@ setDateRange()
 		    --since=*)  endDateRange="${arg#--since=}";;
 		    *)		;;
 		esac
-	    done < <(GIT_ECHO_IFS=$'\n' "git-last${timespan%s}-command" --offset $((${configValue:-$defaultValue} - 2)) echo)	# Subtract 2 because the offset is 0-based and the *-to-date already takes up one date range.
+	    done < <(GIT_ECHO_IFS=$'\n' "git-last${entity}-command" --offset $((${configValue:-$defaultValue} - 2)) echo)	# Subtract 2 because the offset is 0-based and the *-to-date already takes up one date range.
 	fi
-	: ${endDateRange:=${configValue:-$defaultValue} ${timespan} ago}
+	: ${endDateRange:=${configValue:-$defaultValue} ${entity}s ago}
     else
-	eval "dates=({1..${configValue:-$defaultValue}}\ ${timespan}\ ago)"
+	eval "dates=({1..${configValue:-$defaultValue}}\ ${entity}s\ ago)"
     fi
 }
 
@@ -129,7 +130,6 @@ startDate=
 endDate=
 isCountedAppend=
 action=pasttimes
-entity=
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -150,17 +150,17 @@ do
 			shift; errorRedir='';;
 
 	--fine)		shift; dates=("${dates[0]}" "${dates[1]}" "${dates[2]}" '91 days ago' '182 days ago' '365 days ago' '3652 days ago' '9131 days ago' '');;
-	--weekly)	shift; setDateRange weeks weeks 521 "$GIT_PASTTIMES_COMMAND_MAX_WEEK_NUM" || exit 3;;
-	--weeks)	shift; setDateRange original weeks 521 "$GIT_PASTTIMES_COMMAND_MAX_WEEK_NUM" || exit 3
-			action=pastEntities; entity=week; export GIT_LASTWEEK_DESCRIPTION_OPTION=--description
+	--weekly)	shift; setDateRange week '' 521 "$GIT_PASTTIMES_COMMAND_MAX_WEEK_NUM" || exit 3;;
+	--weeks)	shift; setDateRange week original 521 "$GIT_PASTTIMES_COMMAND_MAX_WEEK_NUM" || exit 3
+			action=pastEntities; export GIT_LASTWEEK_DESCRIPTION_OPTION=--description
 			;;
-	--monthly)	shift; setDateRange months months 120 "$GIT_PASTTIMES_COMMAND_MAX_MONTH_NUM" || exit 3;;
-	--months)	shift; setDateRange original months 120 "$GIT_PASTTIMES_COMMAND_MAX_MONTH_NUM" || exit 3
-			action=pastEntities; entity=month; export GIT_LASTMONTH_DESCRIPTION_OPTION=--description
+	--monthly)	shift; setDateRange month '' 120 "$GIT_PASTTIMES_COMMAND_MAX_MONTH_NUM" || exit 3;;
+	--months)	shift; setDateRange month original 120 "$GIT_PASTTIMES_COMMAND_MAX_MONTH_NUM" || exit 3
+			action=pastEntities; export GIT_LASTMONTH_DESCRIPTION_OPTION=--description
 			;;
-	--yearly)	shift; setDateRange years years 10 "$GIT_PASTTIMES_COMMAND_MAX_YEAR_NUM" || exit 3;;
-	--years)	shift; setDateRange original years 10 "$GIT_PASTTIMES_COMMAND_MAX_YEAR_NUM" || exit 3
-			action=pastEntities; entity=year; export GIT_LASTYEAR_DESCRIPTION_OPTION=--description
+	--yearly)	shift; setDateRange year '' 10 "$GIT_PASTTIMES_COMMAND_MAX_YEAR_NUM" || exit 3;;
+	--years)	shift; setDateRange year original 10 "$GIT_PASTTIMES_COMMAND_MAX_YEAR_NUM" || exit 3
+			action=pastEntities; export GIT_LASTYEAR_DESCRIPTION_OPTION=--description
 			;;
 
 	--since)	shift; endDate="${1?}"; shift;;

@@ -1,6 +1,8 @@
 #!/bin/bash
 set -o pipefail
 
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
 : ${GIT_TIMESPAN_MIDNIGHT:=03:00}
 : ${GIT_PASTTIMESCOMMAND_PREFIX_SEPARATOR:=:}
 
@@ -8,7 +10,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[--no-pager] [--prefixed [--tabular]|--no-header [--no-git-color]] [--separate-errors] [--fine|--weekly|--monthly|--yearly] [--since=<date>] [--until=<date>] ... [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[--no-pager] [--prefixed [--tabular]|--no-header [--no-git-color]] [--separate-errors] [--fine|--weekly|--weeks|--monthly|--months|--yearly|--years] [--since=<date>] [--until=<date>] ... [-?|-h|--help]'
     printf 'Usage: %q %s\n' "$(basename "$1")" '... GIT-COMMAND [...] [-?|-h|--help]'
     printf 'Usage: %q %s\n' "$(basename "$1")" '... --keep-position GIT-COMMAND [... PASTTIMES ...]'
     printf 'Usage: %q %s\n' "$(basename "$1")" '... [-2 GIT-COMMAND ARG1|-3 GIT-COMMAND ARG1 ARG2|...] [...]'
@@ -58,17 +60,29 @@ want coloring of headers.
     --fine		Add additional date ranges: quarter / half year, 10
 			years, one generation.
     --weekly		Use evenly-spaced weekly date ranges.
+    --weeks		Use complete weeks as date ranges.
     --monthly		Use evenly-spaced monthly date ranges.
+    --months		Use complete months as date ranges.
     --yearly		Use evenly-spaced yearly date ranges.
+    --years		Use complete years as date ranges.
 
 EXIT STATUS
 Returns the most successful exit status.
 HELPTEXT
 }
 
+filterOldestEpoch()
+{
+    sort --numeric-sort | head -n 1
+}
+
+entity=
+typeset -a dates=("$(date "+%F${GIT_TIMESPAN_MIDNIGHT:+ }${GIT_TIMESPAN_MIDNIGHT}" 2>/dev/null || printf yesterday)" '7 days ago' '30 days ago' '365 days ago' '')
+endDateRange=
 setDateRange()
 {
-    local timespan="${1:?}"; shift
+    entity="${1:?}"; shift
+    local output="${1:-${entity}s}"; shift
     local defaultValue="${1:?}"; shift
     local configValue="${1?}"; shift
     if [ -z "$configValue" ]; then
@@ -76,22 +90,43 @@ setDateRange()
 	typeset -a accumulationCommand=()
 	if [ -n "$GIT_PASTTIMESCOMMAND_AGGREGATE_COMMAND" ]; then
 	    eval "typeset -a aggregateCommand=($GIT_PASTTIMESCOMMAND_AGGREGATE_COMMAND)"
-	    accumulationCommand=(minmax --max)
+	    [ "$output" = original ] \
+		&& accumulationCommand=(filterOldestEpoch) \
+		|| accumulationCommand=(minmax --max)
 	fi
 
 	oldestValue=$(
-	    eval 'git-wrapper "${aggregateCommand[@]}" repooldestcommitage --local --output "$timespan" --output-positive' \
+	    eval 'git-wrapper "${aggregateCommand[@]}" repooldestcommitage --local --output "$output" --output-positive' \
 		"${accumulationCommand:+|}" '"${accumulationCommand[@]}"'
 	) \
-	    && configValue=$((oldestValue + 1))
+	    &&	if [ "$output" = original ]; then
+		    endDateRange="$oldestValue"
+		else
+		    configValue=$((oldestValue + 1))
+		fi
     fi
-    eval "dates=({1..${configValue:-$defaultValue}}\ ${timespan}\ ago)"
+
+    if [ "$output" = original ]; then
+	if [ -z "$endDateRange" ]; then
+	    # Translate the configured / default GIT_PASTTIMES_COMMAND_MAX_*_NUM into the
+	    # corresponding end date, so that we end with a clean full last date range.
+	    while IFS=$'\n' read -r arg
+	    do
+		case "$arg" in
+		    --since=*)  endDateRange="${arg#--since=}";;
+		    *)		;;
+		esac
+	    done < <(GIT_ECHO_IFS=$'\n' "git-last${entity}-command" --offset $((${configValue:-$defaultValue} - 2)) echo)	# Subtract 2 because the offset is 0-based and the *-to-date already takes up one date range.
+	fi
+	: ${endDateRange:=${configValue:-$defaultValue} ${entity}s ago}
+    else
+	eval "dates=({1..${configValue:-$defaultValue}}\ ${entity}s\ ago)"
+    fi
 }
 
-typeset -a dates=("$(date "+%F ${GIT_TIMESPAN_MIDNIGHT}" 2>/dev/null || printf yesterday)" '7 days ago' '30 days ago' '365 days ago' '')
 typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
 typeset -a formatter=()
-defaultContextCommand='withHeader "${colorArg[@]}" --id "$GIT_PASTTIMES_COMMAND_HEADER_ID" -- "${previousDate:-now}..${date}"'
+defaultContextCommand='withHeader "${colorArg[@]}" --id "$GIT_PASTTIMES_COMMAND_HEADER_ID" -- "$(${action}DateRange)"'
 type -t withHeader >/dev/null || defaultContextCommand=''
 unset contextCommand
 errorRedir='2>&1'
@@ -101,6 +136,7 @@ typeset -a args=()
 startDate=
 endDate=
 isCountedAppend=
+action=pasttimes
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -114,15 +150,25 @@ do
 				;;
 	--prefixed)	shift
 			printf -v prefixSeparator %q "$GIT_PASTTIMESCOMMAND_PREFIX_SEPARATOR"
-			contextCommand="prefix --skip-empty -- \"\${previousDate:-now}..\${date}\"${prefixSeparator}"
+			contextCommand="prefix --skip-empty -- \"\$(\${action}DateRange)\"${prefixSeparator}"
 			;;
 	--tabular)	shift; formatter=(column -s $'\t' -t);;
-	--separate-errors)	shift; errorRedir='';;
+	--separate-errors)
+			shift; errorRedir='';;
 
-	--fine)			shift; dates=("${dates[0]}" "${dates[1]}" "${dates[2]}" '91 days ago' '182 days ago' '365 days ago' '3652 days ago' '9131 days ago' '');;
-	--weekly)		shift; setDateRange weeks 521 "$GIT_PASTTIMES_COMMAND_MAX_WEEK_NUM" || exit 3;;
-	--monthly)		shift; setDateRange months 120 "$GIT_PASTTIMES_COMMAND_MAX_MONTH_NUM" || exit 3;;
-	--yearly)		shift; setDateRange years 10 "$GIT_PASTTIMES_COMMAND_MAX_YEAR_NUM" || exit 3;;
+	--fine)		shift; dates=("${dates[0]}" "${dates[1]}" "${dates[2]}" '91 days ago' '182 days ago' '365 days ago' '3652 days ago' '9131 days ago' '');;
+	--weekly)	shift; setDateRange week '' 521 "$GIT_PASTTIMES_COMMAND_MAX_WEEK_NUM" || exit 3;;
+	--weeks)	shift; setDateRange week original 521 "$GIT_PASTTIMES_COMMAND_MAX_WEEK_NUM" || exit 3
+			action=pastEntities; export GIT_LASTWEEK_DESCRIPTION_OPTION=--description
+			;;
+	--monthly)	shift; setDateRange month '' 120 "$GIT_PASTTIMES_COMMAND_MAX_MONTH_NUM" || exit 3;;
+	--months)	shift; setDateRange month original 120 "$GIT_PASTTIMES_COMMAND_MAX_MONTH_NUM" || exit 3
+			action=pastEntities; export GIT_LASTMONTH_DESCRIPTION_OPTION=--description
+			;;
+	--yearly)	shift; setDateRange year '' 10 "$GIT_PASTTIMES_COMMAND_MAX_YEAR_NUM" || exit 3;;
+	--years)	shift; setDateRange year original 10 "$GIT_PASTTIMES_COMMAND_MAX_YEAR_NUM" || exit 3
+			action=pastEntities; export GIT_LASTYEAR_DESCRIPTION_OPTION=--description
+			;;
 
 	--since)	shift; endDate="${1?}"; shift;;
 	--since=*)	endDate="${1#--since=}"; shift;;
@@ -181,6 +227,7 @@ case "$1" in
 	shift
 	countedArgs=("$@"); set --
 
+	# shellcheck disable=SC2329
 	executor()
 	{
 	    typeset -a appendedArgs=()
@@ -207,10 +254,16 @@ case "$1" in
 esac
 
 : ${GIT_PASTTIMES_COMMAND_HEADER_ID:="$pasttimes-command-$$-$RANDOM"}
+# shellcheck disable=SC2329
 isLater()
 {
     datediff -lt 0 "$@"
 }
+isLaterOrEqual()
+{
+    datediff -le 0 "$@"
+}
+# shellcheck disable=SC2329
 pasttimes()
 {
     status=
@@ -219,7 +272,7 @@ pasttimes()
     do
 	if [ -n "$startDate" -a -z "$previousDate" ]; then
 	    # First range; no previous date yet.
-	    if isLater "$date" "$startDate"; then
+	    if isLaterOrEqual "$date" "$startDate"; then
 		# Whole range still is before the start date.
 		continue
 	    fi
@@ -242,8 +295,8 @@ pasttimes()
 	fi
 
 	typeset -a rangeArgs=()
-	[ "$date" ] && rangeArgs+=("--since=$date")
-	[ "$previousDate" ] && rangeArgs+=("--until=$previousDate")
+	[ -n "$date" ] && rangeArgs+=("--since=$date")
+	[ -n "$previousDate" ] && rangeArgs+=("--until=$previousDate")
 
 	eval 'executor "${gitColorArg[@]}" "$@"' \
 	    "${contextCommand:+$errorRedir | $contextCommand}"
@@ -252,7 +305,78 @@ pasttimes()
 	previousDate="$date"
     done
 }
-eval 'pasttimes "$@"' \
+# shellcheck disable=SC2329
+pasttimesDateRange()
+{
+    printf '%s..%s' "${previousDate:-now}" "$date"
+}
+
+entityDateRange=
+# shellcheck disable=SC2329
+pastEntities()
+{
+    : ${endDate:=$endDateRange}   # Limit to the end of the date range unless --since is given.
+    local offset=
+    while :
+    do
+	if [ -z "$offset" ]; then
+	    entityDateRange="this $entity"
+	    typeset -a rangeCommand=("git-${entity:0:1}td-command" echo)
+	    let offset=0
+	else
+	    typeset -a rangeCommand=("git-last${entity}-command" --offset $offset echo)
+	    let offset+=1
+	fi
+	while IFS=$'\n' read -r arg
+	do
+	    case "$arg" in
+		--since=*)  local entityEndDate="${arg#--since=}";;
+		--until=*)  local entityStartDate="${arg#--until=}";;
+		--description)
+			    IFS=$'\n' read -r entityDateRange;;
+		*)	    printf >&2 'ASSERT: Unexpected arg from %s: %s\n' "${rangeCommand[*]}" "$arg"; exit 3;;
+	    esac
+	done < <(GIT_ECHO_IFS=$'\n' "${rangeCommand[@]}")
+
+	if [ -n "$startDate" ]; then
+	    if isLaterOrEqual "${entityEndDate:?}" "$startDate"; then
+		# Whole entity still is before the start date.
+		continue
+	    elif [ -z "$entityStartDate" ]; then
+		# Start date limits the start of the first entity.
+		entityStartDate="$startDate"
+	    elif isLater "${entityStartDate}" "$startDate"; then
+		# Start date limits the start of the current entity.
+		entityStartDate="$startDate"
+	    fi
+	fi
+
+	if [ -n "$endDate" ]; then
+	    if [ -n "$entityStartDate" ] && isLaterOrEqual "$endDate" "$entityStartDate"; then
+		# Whole entity is after the end date; abort iteration.
+		break
+	    elif isLater "$endDate" "$entityEndDate"; then
+		# End date limits the end of the current entity.
+		entityEndDate="$endDate"
+	    fi
+	fi
+
+	typeset -a rangeArgs=()
+	[ -n "$entityEndDate" ] && rangeArgs+=("--since=$entityEndDate")
+	[ -n "$entityStartDate" ] && rangeArgs+=("--until=$entityStartDate")
+
+	eval 'executor "${gitColorArg[@]}" "$@"' \
+	    "${contextCommand:+$errorRedir | $contextCommand}"
+	exitStatus=$?; if [ -z "$status" ] || [ $exitStatus -lt $status ]; then status=$exitStatus; fi;
+    done
+}
+pastEntitiesDateRange()
+{
+    printf '%s' "$entityDateRange"
+}
+
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
+eval '$action "$@"' \
     "${formatter:+$errorRedir |}" '"${formatter[@]}"' \
     "${pager:+$errorRedir |}" '"${pager[@]}"'
 exit $status

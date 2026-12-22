@@ -252,6 +252,10 @@ isLater()
 {
     datediff -lt 0 "$@"
 }
+isLaterOrEqual()
+{
+    datediff -le 0 "$@"
+}
 # shellcheck disable=SC2329
 pasttimes()
 {
@@ -261,7 +265,7 @@ pasttimes()
     do
 	if [ -n "$startDate" -a -z "$previousDate" ]; then
 	    # First range; no previous date yet.
-	    if isLater "$date" "$startDate"; then
+	    if isLaterOrEqual "$date" "$startDate"; then
 		# Whole range still is before the start date.
 		continue
 	    fi
@@ -328,7 +332,7 @@ pastEntities()
 	done < <(GIT_ECHO_IFS=$'\n' "${rangeCommand[@]}")
 
 	if [ -n "$startDate" ]; then
-	    if isLater "${entityEndDate:?}" "$startDate"; then
+	    if isLaterOrEqual "${entityEndDate:?}" "$startDate"; then
 		# Whole entity still is before the start date.
 		continue
 	    elif [ -z "$entityStartDate" ]; then
@@ -341,7 +345,7 @@ pastEntities()
 	fi
 
 	if [ -n "$endDate" ]; then
-	    if [ -n "$entityStartDate" ] && isLater "$endDate" "$entityStartDate"; then
+	    if [ -n "$entityStartDate" ] && isLaterOrEqual "$endDate" "$entityStartDate"; then
 		# Whole entity is after the end date; abort iteration.
 		break
 	    elif isLater "$endDate" "$entityEndDate"; then

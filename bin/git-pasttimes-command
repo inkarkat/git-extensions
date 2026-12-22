@@ -71,6 +71,11 @@ Returns the most successful exit status.
 HELPTEXT
 }
 
+filterOldestEpoch()
+{
+    sort --numeric-sort | head -n 1
+}
+
 entity=
 typeset -a dates=("$(date "+%F${GIT_TIMESPAN_MIDNIGHT:+ }${GIT_TIMESPAN_MIDNIGHT}" 2>/dev/null || printf yesterday)" '7 days ago' '30 days ago' '365 days ago' '')
 endDateRange=
@@ -85,7 +90,9 @@ setDateRange()
 	typeset -a accumulationCommand=()
 	if [ -n "$GIT_PASTTIMESCOMMAND_AGGREGATE_COMMAND" ]; then
 	    eval "typeset -a aggregateCommand=($GIT_PASTTIMESCOMMAND_AGGREGATE_COMMAND)"
-	    accumulationCommand=(minmax --max)
+	    [ "$output" = original ] \
+		&& accumulationCommand=(filterOldestEpoch) \
+		|| accumulationCommand=(minmax --max)
 	fi
 
 	oldestValue=$(

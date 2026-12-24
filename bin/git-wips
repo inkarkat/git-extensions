@@ -366,7 +366,7 @@ printMergedBranches()
 	targetBranch="${remote}${remote:+/}${masterBranch}"
 	git existsbr "$targetBranch" && break
     done
-    git mergedbr "$targetBranch" | outputAndPrintf "Already integrated into ${targetBranch}:\\n"
+    git mergedbr "$targetBranch" | inputAndPrintf "Already integrated into ${targetBranch}:\\n"
     return ${PIPESTATUS[-1]}
 }
 considerCheck mergedbr \
@@ -375,7 +375,7 @@ considerCheck mergedbr \
 printStaleBranches()
 {
     [ "$HUB" ] && ! git-existsremote && local HUB=''
-    git stalebr | outputAndPrintf 'Stale branch(es):\n'
+    git stalebr | inputAndPrintf 'Stale branch(es):\n'
     return ${PIPESTATUS[-1]}
 }
 considerCheck stalebr \
@@ -425,8 +425,8 @@ hasTodo()
     # has default task filtering, and the todo.sh formatting.
     {
 	TODOTXT_VERBOSE=0 runTodo here -s $taskNum 2>/dev/null \
-	    || TODOTXT_VERBOSE=0 runTodo | outputAndPrintf 'TODO: You have open tasks in this working copy:\n'
-    } | outputOrError
+	    || TODOTXT_VERBOSE=0 runTodo | inputAndPrintf 'TODO: You have open tasks in this working copy:\n'
+    } | inputOrError
 }
 considerCheck todo \
     && if hasTodo; then positiveCheck todo; fi
@@ -437,12 +437,12 @@ considerCheck noremote \
 considerCheck outgoing \
     && git existsremote origin \
     && git remotebr origin >/dev/null 2>&1 \
-    && if git oout lgx "${colorArg[@]}" | headtail --separator-cutline | outputAndPrintf 'Outgoing to origin:\n'; then positiveCheck outgoing; fi
+    && if git oout lgx "${colorArg[@]}" | headtail --separator-cutline | inputAndPrintf 'Outgoing to origin:\n'; then positiveCheck outgoing; fi
 
 considerCheck incoming \
     && git existsremote origin \
     && git remotebr origin >/dev/null 2>&1 \
-    && if git oin lgx "${colorArg[@]}" | headtail --separator-cutline | outputAndPrintf 'Incoming from origin:\n'; then positiveCheck incoming; fi
+    && if git oin lgx "${colorArg[@]}" | headtail --separator-cutline | inputAndPrintf 'Incoming from origin:\n'; then positiveCheck incoming; fi
 
 printChangelogDifferences()
 {
@@ -454,7 +454,7 @@ printChangelogDifferences()
     fi
 
     local remoteBranch; remoteBranch="$(git-remotebr upstream 2>/dev/null || git-master-command -2 echo upstream/MASTER)" || return 1
-    git diff -R "${colorArg[@]}" "$remoteBranch" -- "$changelogFilespec" | outputAndPrintf 'Behind changes in upstream:\n'
+    git diff -R "${colorArg[@]}" "$remoteBranch" -- "$changelogFilespec" | inputAndPrintf 'Behind changes in upstream:\n'
     return ${PIPESTATUS[-1]}
 }
 considerCheck fallenbehind \
@@ -464,7 +464,7 @@ considerCheck fallenbehind \
 
 printBehindCommits()
 {
-    git uin lgx "${colorArg[@]}" | headtail --separator-cut-what '... use "git uin l[o]g" for the full list ...' | outputAndPrintf 'Behind upstream:\n'
+    git uin lgx "${colorArg[@]}" | headtail --separator-cut-what '... use "git uin l[o]g" for the full list ...' | inputAndPrintf 'Behind upstream:\n'
     return ${PIPESTATUS[-1]}
 }
 considerCheck behind \
@@ -486,7 +486,7 @@ printBehindTags()
 
     GIT_BRREFDO_SOURCE_COMMAND='git ubr' git-brrefdo --no-header --no-pager -- \
 	lgtaggeduntiltag --tag "$tagName" "${colorArg[@]}" --branch {} | \
-	    uniqueStable | outputAndPrintf "$what is behind these tags in upstream:\n"
+	    uniqueStable | inputAndPrintf "$what is behind these tags in upstream:\n"
     return ${PIPESTATUS[-1]}
 }
 considerCheck behindtags \
@@ -504,7 +504,7 @@ findUnmergedDownstreamBranches()
     done | \
 	sed -n -e 's/^ \+//' -e "/^origin\/$(getMasterBranch)/d" ${baseBranch:+-e "/^origin\/${baseBranch}/d"} -e '/^origin\/HEAD -> /d' -e 's/^origin\//not merged: /p' | \
 	uniqueStable | \
-	outputAndPrintf 'These branches in origin have not yet been merged to upstream:\n'
+	inputAndPrintf 'These branches in origin have not yet been merged to upstream:\n'
 }
 considerCheck unmergeddownstream \
     && git existsremote origin \
@@ -560,7 +560,7 @@ printStableBehindMaster()
     local staleStableBranchInfo; staleStableBranchInfo="$(git-stalebr --include-all stable)" || return 1
     git-master-command +1 MASTER stable lgx ${GIT_WIPS_STALESTABLE_EXCLUDE_PATTERN:+--invert-grep --grep "$GIT_WIPS_STALESTABLE_EXCLUDE_PATTERN"} "${colorArg[@]}" \
 	| headtail --separator-cut-what '... use "git stable l[o]g" for the full list ...' \
-	| outputAndPrintf 'No recent release and releasable changes exist:\n%s\n' "$staleStableBranchInfo"
+	| inputAndPrintf 'No recent release and releasable changes exist:\n%s\n' "$staleStableBranchInfo"
     return ${PIPESTATUS[-1]}
 }
 considerCheck stalestable \

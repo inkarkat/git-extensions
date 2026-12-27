@@ -10,7 +10,7 @@ ${remoteOrRepoName:+Check whether the }${remoteOrRepoName:-List any remote that}
 [and [offer to] rename it to ${HUB_ISARCHIVED_REMOTE_NAME}-{owner} / delete it if it is].
 HELPTEXT
     echo
-    local remoteArgs='[--list|--offer|--rename|--delete] [--no-fetch]'
+    local remoteArgs='[--check|--list|--offer|--rename|--delete] [--no-fetch]'
     if [ -n "$remote" ]; then
 	printf 'Usage: %q %s\n' "$(basename "$1")" "${rghArgs[*]} $remoteArgs"
     elif [ ${#rghArgs[@]} -gt 0 ]; then
@@ -42,6 +42,7 @@ do
 			fi
 			;;
 	--repo|-R)	rghArgs+=("$1" "${2:?}"); shift; shift;;
+	--check)	shift; preAction=check; isHeader=t;;
 	--list)		shift; preAction=list; isHeader=t;;
 	--offer)	shift; preAction=offerRename; action=rename; notArchivedStatus=0;;
 	--rename)	shift; action=rename;;
@@ -94,10 +95,16 @@ list()
     git-repomostrecentcommit --remote "$remote" --color=always
 }
 
+check()
+{
+    list
+    local archivedRepoName; archivedRepoName="$(getArchivedRepoName)" || return 3
+    printf 'The %s remote should be renamed to %s or deleted.\n' "$remote" "$archivedRepoName"
+}
+
 offerRename()
 {
     list
-    echo
     local archivedRepoName; archivedRepoName="$(getArchivedRepoName)" || return 3
     local choice; choice="$(userchoiceFromList \
 	--keep-prompt --no-cancel --ignore-case \

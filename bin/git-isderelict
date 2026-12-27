@@ -11,7 +11,7 @@ ${remote:+Check whether the }${remote:-List any remote that}${remote:+ remote} i
 [and [offer to] rename it to ${GIT_DERELICT_REMOTE_NAME}-{owner} / delete it if it is].
 HELPTEXT
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" "[--remote ${remote:-REMOTE}] [--list|--offer|--rename|--delete] [--no-fetch] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[--remote ${remote:-REMOTE}] [--check|--list|--offer|--rename|--delete] [--no-fetch] [-?|-h|--help]"
 }
 
 remote=
@@ -34,6 +34,7 @@ do
 			    exit 2
 			fi
 			;;
+	--check)	shift; preAction=check;;
 	--list)		shift; preAction=list;;
 	--offer)	shift; preAction=offerRename; action=rename; notDerelictStatus=0;;
 	--rename)	shift; action=rename;;
@@ -77,6 +78,13 @@ list()
 {
     printf "The last commit of all of %s's branches is older than %s. Most recent commit in %s:\\n" "$remote" "$GIT_DERELICT_AGE" "$(rgh --remote "$remote" --print-repo)"
     git-repomostrecentcommit --remote "$remote" --color=always
+}
+
+check()
+{
+    list
+    local derelictRepoName; derelictRepoName="$(getDerelictRepoName)" || return 3
+    printf 'The %s remote should be renamed to %s or deleted.\n' "$remote" "$derelictRepoName"
 }
 
 offerRename()

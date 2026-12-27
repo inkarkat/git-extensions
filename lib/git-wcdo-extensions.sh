@@ -371,16 +371,8 @@ parseCommand()
 			    do
 				wipsArgs+=("$1"); shift
 			    done
-			    quotedWipsArgs=; [ ${#wipsArgs[@]} -gt 0 ] && printf -v quotedWipsArgs '%q ' "${wipsArgs[@]}"
-			    wipsQuietArg='--quiet'; if [ $# -eq 0 ]; then
-				# DWIM: When no COMMAND is given, don't print
-				# the default working copy root / submodule
-				# name, but instead keep the git-wips output.
-				wipsQuietArg=''
-				wcdoArgs+=(--no-git-color)
-				args=(exec true)
-			    fi
-			    wcdoArgs+=(--predicate-command "$predicateCommand ${wipsQuietArg}${wipsQuietArg:+ }${quotedWipsArgs}")
+			    quotedWipsArgs=; [ ${#wipsArgs[@]} -gt 0 ] && printf -v quotedWipsArgs ' %q' "${wipsArgs[@]}"
+			    wcdoArgs+=(--predicate-command "$predicateCommand --quiet${quotedWipsArgs}")
 			    ;;
 	    --same-branch)  shift; isSameBranch=t;;
 	    --branch|-b)    shift; branch="${1:?}"; shift;;
